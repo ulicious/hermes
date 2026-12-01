@@ -508,13 +508,21 @@ def validate_plotting_result_cases(config_file, plotting_config):
 
 
 def load_technology_data(config_file):
+    """Load technology data with conversion targets restricted to this scenario."""
     conversion_data = _load_project_yaml(config_file, CONVERSION_CONFIG_KEY)
     transportation_data = _load_project_yaml(config_file, TRANSPORTATION_CONFIG_KEY)
+    available = config_file.get('available_commodity')
+    if available is not None:
+        for entry in conversion_data.values():
+            if isinstance(entry, dict) and isinstance(entry.get('potential_conversions'), list):
+                entry['potential_conversions'] = [
+                    target for target in entry['potential_conversions'] if target in available
+                ]
     return conversion_data, transportation_data
 
 
 def validate_commodity_configuration(config_file):
-    """Validate all commodity references against ``available_commodity``.
+    """Validate scenario targets and the capabilities of available commodities.
 
     Available commodities are the source of truth. A configured commodity must
     either have at least one transport option or participate in a conversion in
@@ -552,15 +560,8 @@ def validate_commodity_configuration(config_file):
             if not isinstance(potential_conversions, list):
                 errors.append("potential_conversions for '" + commodity + "' must be a YAML list.")
             else:
-                unknown_conversions = [
-                    target for target in potential_conversions if target not in available_set]
-                if unknown_conversions:
-                    errors.append(
-                        "Conversions from '" + commodity
-                        + "' reference commodities not listed in available_commodity: "
-                        + ', '.join(unknown_conversions))
                 for target in potential_conversions:
-                    if target in available_set and target != commodity:
+                    if target != commodity:
                         outgoing[commodity].add(target)
                         incoming[target].add(commodity)
 
