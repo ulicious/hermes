@@ -9,7 +9,7 @@ import random
 from data_processing.helpers_geometry import get_boundaries_from_config
 from data_processing.natural_earth_data import load_world_lowres
 from data_processing.configuration import get_raw_data_path, load_algorithm_configuration
-from data_processing.pipeline_source_data import read_pipeline_data
+from data_processing.pipeline_source_data import filter_pipeline_fuel, read_pipeline_data
 
 
 def _read_csv_or_empty(path, columns=None, index_col=0):
@@ -95,6 +95,7 @@ def plot_original_pipeline_data():
         data_oil = read_pipeline_data(
             'oil', get_raw_data_path(config_file, 'network_pipelines_oil'),
             os.path.join(config_file['project_folder_path'], 'processed_data'))
+        data_oil = filter_pipeline_fuel(data_oil, 'oil')
 
         # filter pipeline data based on status
         data_oil = data_oil.loc[data_oil['Status'].astype(str).str.casefold().isin(['operating', 'construction'])]

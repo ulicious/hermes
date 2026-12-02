@@ -19,7 +19,7 @@ from tqdm import tqdm
 
 from algorithm.methods_geographic import calc_distance_single_to_single, calc_distance_list_to_list
 from data_processing.helpers_misc import create_random_colors
-from data_processing.pipeline_source_data import read_pipeline_data
+from data_processing.pipeline_source_data import filter_pipeline_fuel, read_pipeline_data
 
 import warnings
 warnings.filterwarnings('ignore')
@@ -167,11 +167,13 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
                                 l2_intersects = True
                                 points = add_unique_points(points, new_points)
 
-                    if not l1_intersects:
-                        lines_to_remove.append(l1)
-
-                    if not l2_intersects:
-                        lines_to_remove.append(l2)
+                    if not l1_intersects or not l2_intersects:
+                        # Short routes can lie wholly inside the rectangle. Its
+                        # perimeter then misses them; never discard those routes.
+                        direct_line = LineString(closest_points)
+                        if direct_line.length and direct_line not in existing_lines:
+                            new_lines[direct_line] = distance
+                        continue
 
                     added_lines = []
                     for combination in itertools.combinations(points, 2):
@@ -267,145 +269,6 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
     #     return new_lines
     # else:
     #     return line_combinations_dict
-
-
-def bruteforce_fill_gaps(network, single_line, gap_distance, min_distance=0):
-
-    residual_geometries = []
-    new_single_line = single_line
-    if isinstance(single_line, MultiLineString):
-        # single line is multilinestring
-        # --> connect the closest part of geometry_2 to geometry_1 and add all other lines of geometry_2 to geometry_1
-        min_distance_to_network = math.inf
-        for line in single_line.geoms:
-            closest_distance = ops.nearest_points(line, network)
-            distance = calc_distance_single_to_single(closest_distance[0].y, closest_distance[0].x,
-                                                      closest_distance[1].y, closest_distance[1].x)
-
-            if distance < min_distance_to_network:
-                min_distance_to_network = distance
-                new_single_line = line
-
-        for line in single_line.geoms:
-            if line != new_single_line:
-                residual_geometries.append(line)
-
-    points = [Point(coord) for coord in new_single_line.coords]
-
-    start_point = points[0]
-    end_point = points[-1]
-
-    if isinstance(network, LineString):
-        network_geoms = [network]
-    else:
-        network_geoms = network.geoms
-
-    # first, attach network line to start if existing
-    min_distance_to_network = math.inf
-    closest_distance_points = None
-    n_line_points = None
-    chosen_line = None
-    for n_line in network_geoms:
-        closest_distance = ops.nearest_points(start_point, n_line)
-        distance = calc_distance_single_to_single(closest_distance[0].y, closest_distance[0].x,
-                                                  closest_distance[1].y, closest_distance[1].x)
-
-        if distance < min_distance_to_network:
-            min_distance_to_network = distance
-            n_line_points = [Point(coord) for coord in n_line.coords]
-            closest_distance_points = closest_distance
-            chosen_line = n_line
-
-    if min_distance <= min_distance_to_network <= gap_distance:
-
-        # connect both lines
-        if closest_distance_points[-1] == n_line_points[0]:
-            new_line_points = points + n_line_points
-        else:
-            new_line_points = n_line_points + points
-
-        new_network_geoms = [LineString(new_line_points)]
-
-    else:
-        new_network_geoms = []
-
-    for n_line in network_geoms:
-        if n_line != chosen_line:
-            new_network_geoms.append(n_line)
-
-    network_geoms = new_network_geoms
-
-    # do the same for the end point
-    min_distance_to_network = math.inf
-    closest_distance_points = None
-    n_line_points = None
-    chosen_line = None
-    for n_line in network_geoms:
-        closest_distance = ops.nearest_points(end_point, n_line)
-        distance = calc_distance_single_to_single(closest_distance[0].y, closest_distance[0].x,
-                                                  closest_distance[1].y, closest_distance[1].x)
-
-        if distance < min_distance_to_network:
-            min_distance_to_network = distance
-            n_line_points = [Point(coord) for coord in n_line.coords]
-            closest_distance_points = closest_distance
-            chosen_line = n_line
-
-    if min_distance <= min_distance_to_network <= gap_distance:
-
-        # connect both lines
-        if closest_distance_points[-1] == n_line_points[0]:
-            new_line_points = points + n_line_points
-        else:
-            new_line_points = n_line_points + points
-
-        new_network_geoms = [LineString(new_line_points)]
-
-    else:
-        new_network_geoms = []
-
-    for n_line in network_geoms:
-        if n_line != chosen_line:
-            new_network_geoms.append(n_line)
-
-    # now run over all points and add point to line if close
-    new_lines = []
-    min_distance_to_network = math.inf
-    line_to_points = {}
-    for n_line in network_geoms:
-        for p in points:
-
-            closest_distance = ops.nearest_points(p, n_line)
-            distance = calc_distance_single_to_single(closest_distance[0].y, closest_distance[0].x,
-                                                      closest_distance[1].y, closest_distance[1].x)
-
-            if distance < min_distance_to_network:
-                min_distance_to_network = distance
-
-                if min_distance <= distance <= gap_distance:
-                    line_to_points[n_line] = p
-
-    new_network_geoms = new_lines
-    for n_line in network_geoms:
-
-        if n_line in [*line_to_points.keys()]:
-            n_line_points = [Point(coord) for coord in n_line.coords]
-            p = line_to_points[n_line]
-
-            closest_distance_points = ops.nearest_points(p, n_line)
-
-            # check which side to connect to and create order of coordinates
-            if closest_distance_points[-1] == n_line_points[0]:
-                new_line_points = [p] + n_line_points
-            else:
-                new_line_points = n_line_points + [p]
-
-            new_network_geoms.append(LineString(new_line_points))
-
-        else:
-            new_network_geoms.append(n_line)
-
-    return MultiLineString(new_network_geoms + residual_geometries)
 
 
 def find_group_in_data(data):
@@ -617,6 +480,120 @@ def process_line_strings(lines_local, num_cores, gap_distance, with_adding_lines
     return list(lines_local)
 
 
+def _network_components(lines):
+    """Node all intersections, then group line segments by shared endpoints."""
+    noded = shapely.unary_union(lines)
+    if isinstance(noded, LineString):
+        segments = [noded]
+    elif isinstance(noded, MultiLineString):
+        segments = list(noded.geoms)
+    else:
+        raise ValueError('Pipeline network contains non-linear geometry: ' + noded.geom_type)
+
+    graph = nx.Graph()
+    for segment in segments:
+        start = (round(segment.coords[0][0], 10), round(segment.coords[0][1], 10))
+        end = (round(segment.coords[-1][0], 10), round(segment.coords[-1][1], 10))
+        graph.add_edge(start, end)
+
+    components = []
+    node_to_component = {}
+    for index, nodes in enumerate(nx.connected_components(graph)):
+        components.append([])
+        for node in nodes:
+            node_to_component[node] = index
+
+    for segment in segments:
+        start = (round(segment.coords[0][0], 10), round(segment.coords[0][1], 10))
+        components[node_to_component[start]].append(segment)
+
+    return segments, components, node_to_component
+
+
+def _split_line_at_point(line, point):
+    """Insert one shared coordinate into a line without changing its old vertices."""
+    coords = list(line.coords)
+    position = line.project(point)
+    if position <= 0:
+        return [line], coords[0]
+    if position >= line.length:
+        return [line], coords[-1]
+
+    traversed = 0.0
+    for index, (start, end) in enumerate(zip(coords, coords[1:])):
+        segment_length = math.hypot(end[0] - start[0], end[1] - start[1])
+        if segment_length == 0:
+            continue
+        if traversed + segment_length < position:
+            traversed += segment_length
+            continue
+
+        fraction = min(1.0, max(0.0, (position - traversed) / segment_length))
+        if fraction == 0:
+            anchor = start
+        elif fraction == 1:
+            anchor = end
+        else:
+            anchor = (start[0] + fraction * (end[0] - start[0]),
+                      start[1] + fraction * (end[1] - start[1]))
+
+        before = coords[:index + 1] + ([] if anchor == start else [anchor])
+        after = ([] if anchor == end else [anchor]) + coords[index + 1:]
+        pieces = [LineString(part) for part in (before, after) if len(set(part)) > 1]
+        return pieces, anchor
+
+    return [line], coords[-1]
+
+
+def _old_connections_preserved(components, new_node_to_component):
+    """Ensure a new bridge did not detach any endpoints already connected."""
+    for component in components:
+        new_groups = set()
+        for line in component:
+            for coord in (line.coords[0], line.coords[-1]):
+                node = (round(coord[0], 10), round(coord[1], 10))
+                new_groups.add(new_node_to_component.get(node))
+        if None in new_groups or len(new_groups) != 1:
+            return False
+    return True
+
+
+def _connect_network_parts(lines, gap_distance):
+    """Join nearby disconnected components using identical endpoints on both lines."""
+    segments, components, _ = _network_components(lines)
+
+    while len(components) > 1:
+        shapes = [part[0] if len(part) == 1 else MultiLineString(part) for part in components]
+        closest = None
+        for first, second in itertools.combinations(range(len(shapes)), 2):
+            point_first, point_second = ops.nearest_points(shapes[first], shapes[second])
+            distance = calc_distance_single_to_single(point_first.y, point_first.x,
+                                                      point_second.y, point_second.x)
+            if distance <= gap_distance and (closest is None or distance < closest[0]):
+                closest = distance, first, second, point_first, point_second
+
+        if closest is None:
+            break
+
+        _, first, second, point_first, point_second = closest
+        first_line = min(components[first], key=lambda line: line.distance(point_first))
+        second_line = min(components[second], key=lambda line: line.distance(point_second))
+        first_pieces, first_anchor = _split_line_at_point(first_line, point_first)
+        second_pieces, second_anchor = _split_line_at_point(second_line, point_second)
+        proposed = [line for line in segments if line is not first_line and line is not second_line]
+        proposed.extend(first_pieces + second_pieces)
+        if first_anchor != second_anchor:
+            proposed.append(LineString([first_anchor, second_anchor]))
+
+        new_segments, new_components, new_nodes = _network_components(proposed)
+        if len(new_components) >= len(components) or not _old_connections_preserved(components, new_nodes):
+            logging.warning('Rejected pipeline gap connection because it did not preserve network topology')
+            break
+        segments, components = new_segments, new_components
+
+    return [part[0] if len(part) == 1 else MultiLineString(part) for part in components]
+
+
 def _linear_parts(geom):
     """Keep only nonempty line geometry after clipping or subtracting an area."""
     if geom.is_empty:
@@ -668,6 +645,7 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
 
     # read global energy monitor data
     data = read_pipeline_data(name, path_to_file, path_processed_data)
+    data = filter_pipeline_fuel(data, name)
     if data.empty or 'WKTFormat' not in data.columns:
         logging.info('No usable %s pipeline rows found; keep empty network folder', name)
         return
@@ -735,163 +713,15 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
 
     logging.info('Check created networks')
     checked_single_lines = set()
-    for s in single_lines:  # each s represents network geometry objects
-        if isinstance(s, shapely.MultiLineString):
-
-            # Add edges representing connections between LineString endpoints
-            s_adjusted = shapely.unary_union(s)
-            if isinstance(s_adjusted, shapely.MultiLineString):
-                s_geoms = [i for i in s_adjusted.geoms]
-            else:
-                s_geoms = [s_adjusted]
-
-            graph = nx.Graph()
-            nodes = {}
-            node_number = 0
-            edge_number = 0
-            edges = []
-            edges_to_linestring = {}
-            for line_string in s_geoms:
-                start_point = (round(line_string.coords[0][0], 10), round(line_string.coords[0][1], 10))
-                if start_point not in [*nodes.keys()]:
-                    nodes[start_point] = node_number
-                    node_number += 1
-
-                end_point = (round(line_string.coords[-1][0], 10), round(line_string.coords[-1][1], 10))
-                if end_point not in [*nodes.keys()]:
-                    nodes[end_point] = node_number
-                    node_number += 1
-
-                graph.add_edge(nodes[start_point], nodes[end_point], name=edge_number)
-                edges.append((nodes[start_point], nodes[end_point]))
-                edges_to_linestring[(nodes[start_point], nodes[end_point])] = line_string
-                edges_to_linestring[(nodes[end_point], nodes[start_point])] = line_string
-                edge_number += 1
-
-            # Check if all nodes are reachable from each other
-            if not nx.is_connected(graph):
-
-                # not all elements of network are connected to each other (probably because of floating point error)
-
-                print('not connected')
-                # try to connect geometries again, considering only geometries of network
-                s = process_line_strings(s_geoms, num_cores, gap_distance)
-                s = process_line_strings(s, num_cores, gap_distance, with_adding_lines=True, extend_lines=True)
-
-                if len(s) > 1:
-                    # s should be [geometry] (length = 1) and not a nested list with individual geometries
-
-                    print('deep processing')
-
-                    for i in range(5):
-                        s = process_line_strings(s, num_cores, gap_distance, with_adding_lines=True,
-                                                 extend_lines=True)
-                    #
-                    #     # fig, ax = plt.subplots()
-                    #     # before = gpd.GeoDataFrame(geometry=s_before)
-                    #     # before.plot(ax=ax, colors='blue')
-                    #     #
-                    #     # after = gpd.GeoDataFrame(geometry=s)
-                    #     # after.plot(ax=ax, colors=create_random_colors(len(s)))
-                    #     # plt.show()
-
-                    if len(s) > 1:
-                        print('still disconnected')
-
-                        # fig, ax = plt.subplots()
-                        # network = gpd.GeoDataFrame(geometry=s)
-                        # network.plot(ax=ax, colors=create_random_colors(len(s)))
-                        # plt.show()
-
-                        # choose network based on total distance to other geometries
-                        # geometry with the smallest distance is network
-                        min_total_distance_overall = math.inf
-                        network = None
-                        for geom_1 in s:
-
-                            if isinstance(geom_1, MultiLineString):  # catch empty MLS
-                                if geom_1.is_empty:
-                                    continue
-
-                            min_total_distance_geom_1 = 0
-                            for geom_2 in s:
-                                if geom_1 == geom_2:
-                                    continue
-
-                                if isinstance(geom_2, MultiLineString):  # catch empty MLS
-                                    if geom_2.is_empty:
-                                        continue
-
-                                min_total_distance_geom_1 += geom_1.distance(geom_2)
-
-                            if min_total_distance_geom_1 < min_total_distance_overall:
-                                min_total_distance_overall = min_total_distance_geom_1
-                                network = geom_1
-
-                            elif min_total_distance_geom_1 == min_total_distance_overall:
-                                # in the case where several geometries have same distances,
-                                # choose the one which is multilinestring
-                                if isinstance(geom_1, MultiLineString):
-                                    if not geom_1.is_empty:
-                                        network = geom_1
-
-                        lines = []
-                        for geom in s:
-                            if geom != network:
-                                lines.append(geom)
-
-                        for line in lines:
-                            not_connected_line = line
-
-                            old_network = network
-
-                            network = bruteforce_fill_gaps(network, line, gap_distance)
-
-                            # fig, ax = plt.subplots()
-                            #
-                            # after = gpd.GeoDataFrame(geometry=[old_network])
-                            # after.plot(ax=ax, colors='black')
-                            #
-                            # before = gpd.GeoDataFrame(geometry=[not_connected_line])
-                            # before.plot(ax=ax, colors='yellow', linestyle='dashed')
-                            #
-                            # plt.show()
-
-                        # fig, ax = plt.subplots()
-                        # network_gdf = gpd.GeoDataFrame(geometry=[network])
-                        # network_gdf.plot(ax=ax, colors=create_random_colors(len([network])))
-                        # plt.show()
-
-                        if isinstance(network, MultiLineString):
-                            network_geoms = []
-                            for n_geom in network.geoms:
-                                network_geoms.append(n_geom)
-
-                            network = network_geoms
-                        else:
-                            network = [network]
-
-                        s = process_line_strings(network, num_cores, gap_distance)
-                        s = process_line_strings(s, num_cores, gap_distance, with_adding_lines=True, extend_lines=True)
-
-                        if len(s) > 1:
-                            print('still not connected --> add parts individually')
-                            for s_element in s:
-                                checked_single_lines.update([s_element])
-                        else:
-                            checked_single_lines.update(s)
-
-                    else:
-                        checked_single_lines.update(s)
-
-                else:
-                    checked_single_lines.update(s)
-
-            else:
-                checked_single_lines.update([s])
-
+    for network in single_lines:
+        if isinstance(network, MultiLineString):
+            connected_parts = _connect_network_parts(list(network.geoms), gap_distance)
+            if len(connected_parts) > 1:
+                logging.warning('%s pipeline network still disconnected: %d components saved separately',
+                                name, len(connected_parts))
+            checked_single_lines.update(connected_parts)
         else:
-            checked_single_lines.update([s])
+            checked_single_lines.add(network)
 
     fig, ax = plt.subplots()
 

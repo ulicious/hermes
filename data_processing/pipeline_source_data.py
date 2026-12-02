@@ -70,3 +70,13 @@ def read_pipeline_data(name, raw_path, processed_data_path):
         raise ValueError(name + ' pipeline workbook and GeoJSON have different ProjectID values')
     data['WKTFormat'] = data['ProjectID'].map(routes)
     return data
+
+
+def filter_pipeline_fuel(data, name):
+    """Use only crude oil routes from the combined oil/NGL tracker."""
+    if name != 'oil':
+        return data
+    if 'Fuel' not in data.columns:
+        raise ValueError('Oil pipeline data needs a Fuel column to exclude NGL routes')
+    oil_rows = data['Fuel'].astype('string').str.strip().str.casefold().eq('oil').fillna(False)
+    return data.loc[oil_rows].copy()
