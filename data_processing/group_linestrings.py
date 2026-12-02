@@ -9,6 +9,7 @@ import numpy as np
 import random
 import shapely
 import geopandas as gpd
+from pyproj import CRS, Transformer
 from shapely import geometry, ops
 from shapely.geometry import Point, Polygon, MultiLineString, LineString
 import matplotlib.pyplot as plt
@@ -201,10 +202,8 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
             else:
                 l3 = geometry.LineString(new_line_points)
 
-            if l3 not in existing_lines:
+            if l3 not in existing_lines and l3 not in new_lines:
                 new_lines[l3] = distance
-
-                existing_lines.append(l3)
 
                 # if return_combinations:
                 #
@@ -618,6 +617,31 @@ def process_line_strings(lines_local, num_cores, gap_distance, with_adding_lines
     return list(lines_local)
 
 
+def _linear_parts(geom):
+    """Keep only nonempty line geometry after clipping or subtracting an area."""
+    if geom.is_empty:
+        return []
+    if isinstance(geom, (LineString, MultiLineString)):
+        return [geom]
+    if hasattr(geom, 'geoms'):
+        return [part for item in geom.geoms for part in _linear_parts(item)]
+    return []
+
+
+def _lines_near_point_outside_frame(lines, destination, frame_polygon, gap_distance):
+    """Retain route sections outside the frame that are near a point, in metres."""
+    local_crs = CRS.from_proj4(
+        f'+proj=aeqd +lat_0={destination.y} +lon_0={destination.x} '
+        '+datum=WGS84 +units=m +no_defs')
+    project = Transformer.from_crs('EPSG:4326', local_crs, always_xy=True).transform
+    origin = Point(0, 0)
+    additional_lines = []
+    for line in lines:
+        if ops.transform(project, line).distance(origin) < gap_distance:
+            additional_lines.extend(_linear_parts(line.difference(frame_polygon)))
+    return additional_lines
+
+
 def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_distance, boundaries, destination,
                       use_minimal_example=False):
 
@@ -680,7 +704,7 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
     new_single_lines = []
     for line in single_lines:
         if line.intersects(frame_polygon):
-            new_single_lines.append(line.intersection(frame_polygon))
+            new_single_lines.extend(_linear_parts(line.intersection(frame_polygon)))
 
     single_lines = new_single_lines
 
@@ -691,16 +715,15 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
 
     # always consider infrastructure close to destination since destination might not be in the chosen boundaries
     if isinstance(destination, Point):
-        for line in single_lines_copy:
-            if line.distance(destination) < gap_distance:  # todo: maybe this should be a fixed, rather generous value
-                new_single_lines.append(line.intersection(destination))
+        additional_lines = _lines_near_point_outside_frame(
+            single_lines_copy, destination, frame_polygon, gap_distance)
     else:
-        new_single_lines = []
+        additional_lines = []
         for line in single_lines_copy:
             if line.intersects(destination):
-                new_single_lines.append(line.intersection(destination))
+                additional_lines.extend(_linear_parts(line.intersection(destination)))
 
-    single_lines = single_lines + new_single_lines
+    single_lines = single_lines + additional_lines
     if not single_lines:
         logging.info('No %s pipelines intersect selected infrastructure area or destination; keep empty network folder',
                      name)
