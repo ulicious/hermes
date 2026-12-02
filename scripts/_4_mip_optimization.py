@@ -1,13 +1,13 @@
 import logging
 import os
 import time
-import ast
 import math
 
 import pandas as pd
 
 from data_processing.helpers_geometry import get_destination
 from data_processing.configuration import load_algorithm_configuration, load_technology_data
+from data_processing.result_serialization import parse_result_literal
 from mixed_integer_program.mip_data_helpers import (
     load_minimal_mip_case,
     load_static_mip_graph,
@@ -244,11 +244,7 @@ def create_warm_start_solution(result):
         logger.warning('Warm-start result has no taken_routes entry')
         return None
     taken_routes_text = str(result.loc['taken_routes'])
-    try:
-        route = ast.literal_eval(taken_routes_text)
-    except (SyntaxError, ValueError):
-        route = ast.literal_eval(
-            taken_routes_text.replace('nan', 'None').replace('inf', '1e309'))
+    route = parse_result_literal(taken_routes_text)
     if not route:
         logger.warning('Warm-start result contains an empty route')
         return None

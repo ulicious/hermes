@@ -1,7 +1,6 @@
 import shapely
 import math
 import itertools
-import ast
 import os
 import multiprocessing
 
@@ -25,6 +24,7 @@ from plotting.get_figures import get_number_figure, get_routes_figure, get_energ
     get_supply_curves, safe_output_path, resolve_plot_boundaries, get_plot_color_config, keep_colorbar_vector, \
     save_configured_figure
 from data_processing.configuration import load_yaml
+from data_processing.result_serialization import parse_result_literal, prepare_result_for_csv
 
 
 def _read_csv_or_empty(path, columns=None, index_col=0, dtype=None):
@@ -57,7 +57,7 @@ def _load_strike_prices_from_result_path(path_files, config_file_plotting):
 def _get_final_route_commodity(route, fallback_commodity=None):
     if isinstance(route, str):
         try:
-            route = ast.literal_eval(route)
+            route = parse_result_literal(route)
         except (ValueError, SyntaxError):
             return fallback_commodity
 
@@ -360,7 +360,7 @@ def create_weighted_routing_data_script(data, complete_infrastructure, infrastru
         weighted_routes.reset_index(drop=True, inplace=True)
         weighted_routes['quantity_MWh'] = weighted_routes['quantity']
 
-        weighted_routes.to_csv(safe_output_path(
+        prepare_result_for_csv(weighted_routes).to_csv(safe_output_path(
             path_processed_results, folder + '_routes_and_quantities.csv'))
 
 
@@ -371,7 +371,7 @@ def get_geometry_segments(args):
 
     r_local = args[0]
     if isinstance(r_local, str):
-        r_local = ast.literal_eval(r_local)
+        r_local = parse_result_literal(r_local)
 
     try:
         quantity_local = float(args[1])
@@ -587,7 +587,7 @@ def get_ranked_routes(data):
         row = data.loc[i, :]
 
         try:
-            raw_route = ast.literal_eval(row["routes"])
+            raw_route = parse_result_literal(row["routes"])
             if not isinstance(raw_route, list):
                 raise ValueError("Route is not a list")
 
@@ -1150,7 +1150,7 @@ def plot_comparison_plot(plot_type, comparisons, path_files, path_saving, config
                                                current_ax=m, plot_colors=plot_colors)
 
                 for entry in data_country['commodities']:
-                    values = ast.literal_eval(entry)
+                    values = parse_result_literal(entry)
                     for v in values:
                         commodities.append(v[0])
 

@@ -4,7 +4,6 @@ import itertools
 
 import os
 import math
-import ast
 import time
 import shapely
 import numpy as np
@@ -15,6 +14,7 @@ from tqdm import tqdm
 from shapely.geometry import Point
 
 from data_processing.helpers_geometry import get_destination
+from data_processing.result_serialization import parse_result_literal, prepare_result_for_csv
 from plotting.helpers_plotting import load_infrastructure_data, get_complete_infrastructure, create_weighted_routing_data_script
 from data_processing.configuration import (
     load_algorithm_configuration,
@@ -180,17 +180,17 @@ for folder in results_to_process:
         else:
             # read strings as lists
             solution.loc['all_previous_transportation_costs']\
-                = ast.literal_eval(solution.loc['all_previous_transportation_costs'])
+                = parse_result_literal(solution.loc['all_previous_transportation_costs'])
             solution.loc['all_previous_conversion_costs']\
-                = ast.literal_eval(solution.loc['all_previous_conversion_costs'])
+                = parse_result_literal(solution.loc['all_previous_conversion_costs'])
             solution.loc['all_previous_distances'] \
-                = ast.literal_eval(solution.loc['all_previous_distances'])
+                = parse_result_literal(solution.loc['all_previous_distances'])
             solution.loc['all_previous_commodities'] \
-                = ast.literal_eval(solution.loc['all_previous_commodities'])
+                = parse_result_literal(solution.loc['all_previous_commodities'])
             solution.loc['all_previous_total_costs'] \
-                = ast.literal_eval(solution.loc['all_previous_total_costs'])
+                = parse_result_literal(solution.loc['all_previous_total_costs'])
             solution.loc['all_previous_transport_means'] \
-                = ast.literal_eval(solution.loc['all_previous_transport_means'])
+                = parse_result_literal(solution.loc['all_previous_transport_means'])
 
             data[number] = {'costs': None,
                             'start_commodity': None,
@@ -241,7 +241,7 @@ for folder in results_to_process:
             data[number]['conversion_costs'] = conversion_costs_f
             data[number]['production_costs'] = production_costs_f
 
-            route = ast.literal_eval(solution.loc['taken_routes'])
+            route = parse_result_literal(solution.loc['taken_routes'])
 
             efficiency = 1
             commodities_list = []
@@ -311,7 +311,7 @@ for folder in results_to_process:
 
     data.sort_index(inplace=True)
 
-    data.to_csv(path_processed_results + folder + '_processed_results.csv')
+    prepare_result_for_csv(data).to_csv(path_processed_results + folder + '_processed_results.csv')
     destination_object = pd.Series(destination_object)
     destination_object.to_csv(path_processed_results + folder + '_destination.csv')
 

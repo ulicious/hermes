@@ -23,6 +23,11 @@ def calculate_benchmark(data, configuration, complete_infrastructure):
     @return: value of route with minimal costs
     """
 
+    # Round only the benchmark's copy; routing keeps the original distances.
+    complete_infrastructure = complete_infrastructure.copy()
+    for column in ['distance_to_start', 'distance_to_destination']:
+        complete_infrastructure[column] = np.ceil(complete_infrastructure[column])
+
     # todo: derive benchmark solution in clear structure
     min_value_overall = math.inf
     min_value_info = None

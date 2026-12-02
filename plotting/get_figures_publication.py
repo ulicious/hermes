@@ -245,7 +245,7 @@ def _add_vector_label(root, label, x, y, anchor='baseline'):
 
     text_path = TextPath(
         (0.0, 0.0),
-        '(' + label + ')',
+        label,
         size=7.0,
         prop=FontProperties(family='DejaVu Sans', weight='bold'),
         usetex=False,

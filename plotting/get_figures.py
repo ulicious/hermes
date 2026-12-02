@@ -1,6 +1,5 @@
 import os
 import random
-import ast
 import multiprocessing
 import itertools
 import shapely
@@ -34,6 +33,7 @@ import searoute as sr
 import math
 
 from data_processing.natural_earth_data import load_world, load_world_lowres
+from data_processing.result_serialization import parse_result_literal
 
 
 DEFAULT_PLOT_BOUNDARIES = {
@@ -392,9 +392,9 @@ def _plot_destination_location(ax, destination_location, plot_colors, s=10, line
 
 def _load_plot_world(high_resolution=False):
     if high_resolution:
-        world = load_world()
+        world = load_world('/home/localadmin/Dokumente/Transportmodell/raw_data')
     else:
-        world = load_world_lowres()
+        world = load_world_lowres('/home/localadmin/Dokumente/Transportmodell/raw_data')
 
     rename_columns = {}
     if 'CONTINENT' in world.columns and 'continent' not in world.columns:
@@ -1004,7 +1004,7 @@ def get_routes_figure(data, line_styles, line_widths, commodity_colors, nice_nam
 
     for i in data.index:
         routes = data.loc[i, 'routes']
-        routes = ast.literal_eval(routes)
+        routes = parse_result_literal(routes)
 
         start_longitude = data.loc[i, 'longitude']
         start_latitude = data.loc[i, 'latitude']
@@ -2402,7 +2402,7 @@ def get_supply_curves(data, color_dictionary, nice_name_dictionary,
 
     for i, (start_pos, width) in enumerate(zip(start_positions_with_spacing, dynamic_widths)):
 
-        cost_route = ast.literal_eval(data.loc[i, 'cost_route'])
+        cost_route = parse_result_literal(data.loc[i, 'cost_route'])
 
         cost_routes.append(cost_route)
 
@@ -2466,7 +2466,7 @@ def get_supply_curves(data, color_dictionary, nice_name_dictionary,
 
         bottom_band += 0.1
 
-        commodities_and_distances = ast.literal_eval(data.loc[i, 'commodities'])
+        commodities_and_distances = parse_result_literal(data.loc[i, 'commodities'])
         commodity_routes.append(commodities_and_distances)
 
         total_distance = 0
@@ -3202,7 +3202,7 @@ def get_commodity_transport_mean_histogram(data, color_dictionary, nice_names, p
 
     commodity_data = {}
     for n, r in enumerate(routes):
-        r = ast.literal_eval(r)
+        r = parse_result_literal(r)
 
         commodity = None
         for m, r_segment in enumerate(r):
@@ -3244,6 +3244,9 @@ def get_commodity_transport_mean_histogram(data, color_dictionary, nice_names, p
     ax_total.set_xticks([])
 
     data_dict = {}
+
+    import string
+    letters = list(string.ascii_lowercase)
 
     n = 0
     handels_list = []
@@ -3355,12 +3358,24 @@ def get_commodity_transport_mean_histogram(data, color_dictionary, nice_names, p
                 plot_new.set_ylabel('')
                 ax_gs.set_ylabel('')
 
+            if number_columns == 1:
+                offset = 0.0125
+            elif number_columns == 2:
+                offset = 0.025
+            elif number_columns == 3:
+                offset = 0.05
+            else:
+                offset = 0.01
+
             ax_gs.set_title(nice_names[k2], fontsize=_PLOT_OUTPUT_SETTINGS['font_size'])
             ax_gs.yaxis.set_major_locator(plt.MaxNLocator(4, integer=True))
             ax_gs.tick_params(axis='both', which='major', labelsize=_PLOT_OUTPUT_SETTINGS['font_size'])
+            ax_gs.text(offset, 1.3, letters[0], transform=ax_gs.transAxes,
+                       ha='right', va='top', fontsize=_PLOT_OUTPUT_SETTINGS['font_size'], fontweight='bold')
 
             i += 1
             col += length
+            letters = letters[1:]
 
         n += 1
 
@@ -3525,7 +3540,7 @@ def get_sankey_diagram(ranked_routes, commodity_colors, nice_name_dictionary, pa
 
         ordered_sections = route["sections"]
 
-        example_route = ast.literal_eval(route["example_route"])
+        example_route = parse_result_literal(route["example_route"])
         transport_distances = [
             float(step[2])
             for step in example_route

@@ -22,7 +22,7 @@ def calc_distance_single_to_single(latitude_1, longitude_1, latitude_2, longitud
     @param float longitude_1: longitude first location
     @param float latitude_2: latitude second location
     @param float longitude_2: longitude second location
-    @return: single direct distance values in meter
+    @return: unrounded direct distance in meters
     """
 
     # convert decimal degrees to radians
@@ -35,7 +35,7 @@ def calc_distance_single_to_single(latitude_1, longitude_1, latitude_2, longitud
     c = 2 * asin(sqrt(a))
     m = 6371 * c * 1000
 
-    return np.ceil(m)
+    return m
 
 
 def calc_distance_list_to_single(latitude_list_1, longitude_list_1, latitude_2, longitude_2):
@@ -46,7 +46,7 @@ def calc_distance_list_to_single(latitude_list_1, longitude_list_1, latitude_2, 
     @param pandas.DataFrame longitude_list_1: longitude of start locations
     @param float latitude_2: latitude of destination
     @param float longitude_2: longitude of destination
-    @return: array of direct distances in meter
+    @return: array of unrounded direct distances in meters
     """
 
     # convert decimal degrees to radians
@@ -55,7 +55,9 @@ def calc_distance_list_to_single(latitude_list_1, longitude_list_1, latitude_2, 
 
     longitude_list_1 = np.radians(longitude_list_1)
     latitude_list_1 = np.radians(latitude_list_1)
-    longitude_2, latitude_2 = map(radians, [longitude_2, latitude_2])
+    # Match the coordinate precision of the matrix calculation so that the
+    # benchmark can safely round up the same distances used by routing.
+    longitude_2, latitude_2 = np.radians(np.asarray([longitude_2, latitude_2], dtype=np.float32))
 
     # haversine formula
     dlon = longitude_2 - longitude_list_1
@@ -64,7 +66,7 @@ def calc_distance_list_to_single(latitude_list_1, longitude_list_1, latitude_2, 
     c = 2 * np.arcsin(np.sqrt(a))
     m = 6371 * c * 1000
 
-    return np.ceil(m)
+    return m
 
 
 def calc_distance_list_to_list_no_matrix(latitude_list_1, longitude_list_1, latitude_list_2, longitude_list_2):
@@ -75,7 +77,7 @@ def calc_distance_list_to_list_no_matrix(latitude_list_1, longitude_list_1, lati
     @param pandas.DataFrame longitude_list_1: longitudes of starting locations
     @param pandas.DataFrame latitude_list_2: latitudes of destination locations
     @param pandas.DataFrame longitude_list_2: longitudes of destination locations
-    @return: dataframe of direct distances in meter. Important: list-like not array
+    @return: array of unrounded pairwise direct distances in meters
     """
 
     latitude_list_1 = latitude_list_1.to_numpy(dtype=np.float32)
@@ -96,7 +98,7 @@ def calc_distance_list_to_list_no_matrix(latitude_list_1, longitude_list_1, lati
     c = 2 * np.arcsin(np.sqrt(a))
     m = 6371 * c * 1000
 
-    return np.ceil(m)
+    return m
 
 
 def calc_distance_list_to_list(latitude_list_1, longitude_list_1, latitude_list_2, longitude_list_2):
@@ -107,7 +109,7 @@ def calc_distance_list_to_list(latitude_list_1, longitude_list_1, latitude_list_
     @param pandas.DataFrame longitude_list_1: longitudes of starting locations
     @param pandas.DataFrame latitude_list_2: latitudes of destination locations
     @param pandas.DataFrame longitude_list_2: longitudes of destination locations
-    @return: Matrix with direct distances in meter
+    @return: matrix of unrounded direct distances in meters
     """
 
     latitude_list_1 = latitude_list_1.to_numpy(dtype=np.float32)
@@ -131,7 +133,7 @@ def calc_distance_list_to_list(latitude_list_1, longitude_list_1, latitude_list_
     c = 2 * np.arcsin(np.sqrt(a))
     m = 6371 * c * 1000
 
-    return np.ceil(m)
+    return m
 
 
 def get_continent_from_location(location, world=None):

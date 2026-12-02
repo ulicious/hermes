@@ -144,7 +144,7 @@ def _load_shipping_distances(path_processed_data):
                                      keep_default_na=False)
     if shipping_distances.empty:
         return shipping_distances
-    return np.ceil(shipping_distances.apply(pd.to_numeric, errors='raise'))
+    return shipping_distances.apply(pd.to_numeric, errors='raise')
 
 
 def _build_options_from_mask(values, row_index, column_index, mask):
@@ -1557,7 +1557,7 @@ def process_in_tolerance_branches_high_memory(data, branches, complete_infrastru
 
                     for n in nodes:
                         distances = nx.single_source_dijkstra_path_length(graph, n)
-                        distances = pd.Series(distances, dtype='int32')
+                        distances = pd.Series(distances, dtype=float)
 
                         graph_distances[n] = distances
 
@@ -1588,8 +1588,7 @@ def process_in_tolerance_branches_high_memory(data, branches, complete_infrastru
                     path_processed_data = configuration['path_processed_data']
                     distances = pd.read_hdf(path_processed_data + '/inner_infrastructure_distances/'
                                             + start_infrastructure + '.h5', mode='r', title=graph_id)
-                    distances = pd.Series(np.ceil(distances.iloc[:, 0].to_numpy()).astype('int32', copy=False),
-                                          index=distances.index)
+                    distances = distances.iloc[:, 0]
                     distances = distances.loc[data[mot][graph_id]['NodeLocations'].index]
                 else:
                     distances = graph_distances[start_infrastructure]
@@ -1894,7 +1893,7 @@ def process_in_tolerance_branches_low_memory(data, branches, complete_infrastruc
                 path_processed_data = configuration['path_processed_data']
                 distances = pd.read_hdf(path_processed_data + '/inner_infrastructure_distances/'
                                         + start_infrastructure + '.h5', mode='r', title=graph_id)
-                distances = pd.Series(np.ceil(distances.iloc[:, 0].to_numpy()), index=distances.index)
+                distances = distances.iloc[:, 0]
             else:
                 # calculates distances from current node
                 graph = data[mot][graph_id]['Graph']

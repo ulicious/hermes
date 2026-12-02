@@ -2,13 +2,12 @@ import os
 import sys
 
 
-PROJECT_FOLDER = r'C:\Users\mt5285\Documents\Transportmodell'
-CASE_STUDIES = []
-COMPARISON_CASE_STUDIES = []
-DISTRIBUTION_CASE_STUDIES = []
-SUPPLY_CURVE_COMPARISON_CASE_STUDIES = []
-SUPPLY_CURVE_COMPARISON_COUNTRIES = []
-
+PROJECT_FOLDER = r'/home/localadmin/Dokumente/Transportmodell'
+CASE_STUDIES = [] # ['DE_all_ready', 'DE_all_ready_prices', 'USA', 'China', 'Japan', 'India', 'DE_all_ready_water']
+COMPARISON_CASE_STUDIES = []# [['DE_h2_not_ready', 'DE_h2_ready', 'DE_all_not_ready', 'DE_all_ready']]
+DISTRIBUTION_CASE_STUDIES = ['DE_all_ready_water'] # ['DE_all_ready', 'USA', 'China', 'Japan', 'India', 'DE_all_ready_water']
+SUPPLY_CURVE_COMPARISON_CASE_STUDIES = [] # [['DE_h2_not_ready', 'DE_h2_ready', 'DE_all_not_ready', 'DE_all_ready'], ['DE_all_ready', 'DE_all_ready_water']]
+SUPPLY_CURVE_COMPARISON_COUNTRIES = ['Australia', 'Algeria']
 
 PLOTTING_LAYOUT_KEYS = {
     'plot_width',
@@ -185,29 +184,29 @@ def _create_comparison_sources(comparison_case_studies, plots_directory):
     else:
         production_costs = pd.DataFrame()
 
-    plot_colors = get_plot_color_config(plotting_config)
-    common_arguments = (
-        processed_results_directory,
-        plots_directory,
-        plotting_config,
-        production_costs,
-        get_configured_colormap(plotting_config),
-        DEFAULT_PLOT_BOUNDARIES,
-    )
-    plot_comparison_plot(
-        'costs',
-        comparison_case_studies,
-        *common_arguments,
-        nice_name_dictionary=dict(plotting_config['nice_name_dictionary']),
-        cost_type='',
-    )
-    plot_comparison_plot(
-        'energy_carrier',
-        comparison_case_studies,
-        *common_arguments,
-        color_dictionary=plot_colors['commodity_colors'],
-        nice_name_dictionary=dict(plotting_config['nice_name_dictionary']),
-    )
+    # plot_colors = get_plot_color_config(plotting_config)
+    # common_arguments = (
+    #     processed_results_directory,
+    #     plots_directory,
+    #     plotting_config,
+    #     production_costs,
+    #     get_configured_colormap(plotting_config),
+    #     DEFAULT_PLOT_BOUNDARIES,
+    # )
+    # plot_comparison_plot(
+    #     'costs',
+    #     comparison_case_studies,
+    #     *common_arguments,
+    #     nice_name_dictionary=dict(plotting_config['nice_name_dictionary']),
+    #     cost_type='',
+    # )
+    # plot_comparison_plot(
+    #     'energy_carrier',
+    #     comparison_case_studies,
+    #     *common_arguments,
+    #     color_dictionary=plot_colors['commodity_colors'],
+    #     nice_name_dictionary=dict(plotting_config['nice_name_dictionary']),
+    # )
 
 
 def main():

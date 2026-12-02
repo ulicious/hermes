@@ -13,6 +13,7 @@ from algorithm.methods_conversion import calculate_conversion_costs, calculate_c
 from algorithm.methods_geographic import calc_distance_list_to_list
 from algorithm.object_commodity import create_commodity_objects
 from data_processing.configuration import load_technology_data
+from data_processing.result_serialization import prepare_result_for_csv
 
 
 class ExportRouteStep(NamedTuple):
@@ -513,7 +514,7 @@ def process_export_infrastructure_branches(data, branches, complete_infrastructu
             path = os.path.join(configuration['path_processed_data'],
                                 'inner_infrastructure_distances', branch['current_node'] + '.h5')
             stored = pd.read_hdf(path, mode='r', title=graph_id)
-            distances = pd.Series(np.ceil(stored.iloc[:, 0].to_numpy()), index=stored.index)
+            distances = stored.iloc[:, 0]
         distances = distances.loc[distances.index.intersection(complete_infrastructure.index)]
         infrastructure_id = graph_id
         distances = distances.drop(index=branch['current_node'], errors='ignore').dropna()
@@ -559,7 +560,7 @@ def export_branch_snapshot(branches, path_results, location_index, iteration, st
             snapshot = branches
             if export_columns is not None:
                 snapshot = snapshot.reindex(columns=export_columns)
-            snapshot.to_csv(temporary, index=False)
+            prepare_result_for_csv(snapshot).to_csv(temporary, index=False)
         else:
             first_chunk = True
             chunk_size = 10000
@@ -575,7 +576,7 @@ def export_branch_snapshot(branches, path_results, location_index, iteration, st
                            errors='ignore', inplace=True)
                 if export_columns is not None:
                     chunk = chunk.reindex(columns=export_columns)
-                chunk.to_csv(temporary, mode='w' if first_chunk else 'a',
+                prepare_result_for_csv(chunk).to_csv(temporary, mode='w' if first_chunk else 'a',
                              header=first_chunk, index=False)
                 first_chunk = False
             if first_chunk:

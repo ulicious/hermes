@@ -16,6 +16,7 @@ from algorithm.methods_geographic import calc_distance_single_to_single, calc_di
 from algorithm.object_commodity import create_commodity_objects
 from algorithm.tracking import branch_count, get_tracker
 from data_processing.configuration import load_technology_data
+from data_processing.result_serialization import prepare_result_for_csv
 
 
 def _is_missing_state_value(value):
@@ -337,10 +338,14 @@ def check_for_inaccessibility_and_at_destination(data, configuration, complete_i
                     cheapest_option = branches.at[s, 'current_total_costs']
                     chosen_branch = branches.loc[s, :].copy()
 
-        chosen_branch.at['status'] = 'complete'
+        try:
+            chosen_branch.at['status'] = 'complete'
+        except:
+            print(branches['current_total_costs'])
+
         chosen_branch.at['solving_time'] = 0
         chosen_branch = attach_start_metadata_to_solution(chosen_branch, data.get('start_location_data'))
-        chosen_branch.to_csv(configuration['path_results'] + 'location_results/' + str(location_integer) + '_final_solution.csv')
+        prepare_result_for_csv(chosen_branch).to_csv(configuration['path_results'] + 'location_results/' + str(location_integer) + '_final_solution.csv')
         print(str(location_integer) + ' is already in tolerance to destination')
         continue_processing = False
 

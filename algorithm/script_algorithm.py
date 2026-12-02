@@ -21,6 +21,7 @@ from algorithm.methods_conversion import apply_conversion
 from algorithm.methods_cost_approximations import calculate_minimal_costs_conversion_for_oil_and_gas_infrastructure
 from data_processing.helpers_attach_costs import attach_conversion_costs_and_efficiency_to_infrastructure, calculate_conversion_costs_and_efficiencies_for_all_combinations
 from data_processing.configuration import load_technology_data
+from data_processing.result_serialization import prepare_result_for_csv
 from algorithm.tracking import AlgorithmTracker, branch_count, track_benchmark_removal
 
 import logging
@@ -1049,7 +1050,7 @@ def run_algorithm(args):
             final_solution.loc['solving_time'] = time.time() - start_time
             final_solution.loc['status'] = 'complete'
             final_solution = attach_start_metadata_to_solution(final_solution, location_data)
-            final_solution.to_csv(configuration['path_results'] + 'location_results/' + str(location_index) + '_final_solution.csv')
+            prepare_result_for_csv(final_solution).to_csv(configuration['path_results'] + 'location_results/' + str(location_index) + '_final_solution.csv')
         else:
             benchmark = 'Not existing'  # todo adjust
     else:

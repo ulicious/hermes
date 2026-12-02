@@ -45,7 +45,7 @@ if __name__ == '__main__':
     _prepare_result_folders(config_file, configuration)
     location_data = location_data.drop(_processed_locations(configuration), errors='ignore')
 
-    # location_data = location_data.loc[[5869], :]
+    # location_data = location_data.loc[[7445], :]
 
     print('Start export-infrastructure branch enumeration')
     print('Retained routes per node, start commodity and end commodity: '

@@ -9,7 +9,7 @@ from shapely.geometry import Point
 from shapely.ops import nearest_points
 
 from algorithm.methods_conversion import calculate_conversion_costs
-from algorithm.methods_geographic import calc_distance_list_to_single, calc_distance_list_to_list, calc_distance_list_to_list, \
+from algorithm.methods_geographic import calc_distance_list_to_single, calc_distance_list_to_list, \
     check_if_reachable_on_land
 
 
@@ -652,8 +652,9 @@ def find_pipeline_shipping_solution(data, configuration, complete_infrastructure
     # find ports
     geodata_start = data[pipeline_type][closest_graph_to_start]['NodeLocations'].copy()
 
-    distance_to_port = calc_distance_list_to_list(geodata_start['latitude'], geodata_start['longitude'],
-                                                  options_shipping_start['latitude'], options_shipping_start['longitude'])
+    distance_to_port = np.ceil(calc_distance_list_to_list(
+        geodata_start['latitude'], geodata_start['longitude'],
+        options_shipping_start['latitude'], options_shipping_start['longitude']))
 
     distance_to_port = pd.DataFrame(distance_to_port.transpose(), index=geodata_start.index,
                                     columns=options_shipping_start.index, dtype=np.int32)
@@ -973,10 +974,9 @@ def find_pipeline_solution(data, configuration, complete_infrastructure, pipelin
                 g_options_destination = pipeline_options_to_destination[pipeline_options_to_destination['graph'] == g_destination]
 
                 # find minimal road distance between the two pipelines
-                distance_between_pipelines = calc_distance_list_to_list(g_options_start['latitude'],
-                                                                        g_options_start['longitude'],
-                                                                        g_options_destination['latitude'],
-                                                                        g_options_destination['longitude'])
+                distance_between_pipelines = np.ceil(calc_distance_list_to_list(
+                    g_options_start['latitude'], g_options_start['longitude'],
+                    g_options_destination['latitude'], g_options_destination['longitude']))
 
                 distance_between_pipelines = pd.DataFrame(distance_between_pipelines.transpose(),
                                                           index=g_options_start.index,
@@ -1092,8 +1092,8 @@ def find_pipeline_solution(data, configuration, complete_infrastructure, pipelin
         # plt.show()
 
         infrastructure_distances \
-            = pd.read_hdf(path_data + '/inner_infrastructure_distances/' + node_start_g_start + '.h5', mode='r',
-                          title=node_start_g_start)
+            = np.ceil(pd.read_hdf(path_data + '/inner_infrastructure_distances/' + node_start_g_start + '.h5', mode='r',
+                                 title=node_start_g_start))
         infrastructure_distances = infrastructure_distances.transpose()
 
         # several nodes with same distance to destination exist --> find the one with the shortest transport distance
@@ -1117,8 +1117,8 @@ def find_pipeline_solution(data, configuration, complete_infrastructure, pipelin
     else:  # we need two pipelines to cover distance
         # transport first pipeline
         infrastructure_distances \
-            = pd.read_hdf(path_data + '/inner_infrastructure_distances/' + node_start_g_start + '.h5', mode='r',
-                          title=node_start_g_start)
+            = np.ceil(pd.read_hdf(path_data + '/inner_infrastructure_distances/' + node_start_g_start + '.h5', mode='r',
+                                 title=node_start_g_start))
         infrastructure_distances = infrastructure_distances.transpose()
         distance = infrastructure_distances.at[node_start_g_start, node_end_g_start]
 
@@ -1180,8 +1180,8 @@ def find_pipeline_solution(data, configuration, complete_infrastructure, pipelin
 
         # transport second pipeline
         infrastructure_distances \
-            = pd.read_hdf(path_data + '/inner_infrastructure_distances/' + node_start_g_destination + '.h5', mode='r',
-                          title=node_start_g_destination)
+            = np.ceil(pd.read_hdf(path_data + '/inner_infrastructure_distances/' + node_start_g_destination + '.h5', mode='r',
+                                 title=node_start_g_destination))
         infrastructure_distances = infrastructure_distances.transpose()
 
         # several nodes with same distance to destination exist --> find the one with the shortest transport distance
