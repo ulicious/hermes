@@ -26,6 +26,7 @@ from data_processing.natural_earth_data import load_states, load_world
 from data_processing.helpers_attach_costs import attach_conversion_costs_and_efficiency_to_start_locations, \
     check_if_location_is_valid, attach_feedstock_costs_and_interest_rate
 from data_processing.configuration import (
+    get_referenced_config_path,
     get_raw_data_path,
     load_algorithm_configuration,
     load_technology_data,
@@ -98,6 +99,7 @@ def print_start_location_configuration(config_file):
     conversion_update_only = config_file['start_locations_update_only_conversion_costs_and_efficiency']
     print('Selected start-location settings:')
     print('Configuration file: ' + str(config_file.get('_configuration_path')))
+    print('Conversion config: ' + get_referenced_config_path(config_file, 'conversion_config'))
     print('Project folder: ' + str(config_file['project_folder_path']))
     print('Country data: ' + str(config_file['country_data']))
     print('Location data: ' + str(config_file['location_data']))

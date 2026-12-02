@@ -9,6 +9,7 @@ import random
 from data_processing.helpers_geometry import get_boundaries_from_config
 from data_processing.natural_earth_data import load_world_lowres
 from data_processing.configuration import get_raw_data_path, load_algorithm_configuration
+from data_processing.pipeline_source_data import read_pipeline_data
 
 
 def _read_csv_or_empty(path, columns=None, index_col=0):
@@ -42,10 +43,12 @@ def plot_original_pipeline_data():
         plt.show()
 
     # read global energy monitor data
-    data_gas = pd.read_excel(get_raw_data_path(config_file, 'network_pipelines_gas'))
+    data_gas = read_pipeline_data(
+        'gas', get_raw_data_path(config_file, 'network_pipelines_gas'),
+        os.path.join(config_file['project_folder_path'], 'processed_data'))
 
     # filter pipeline data based on status
-    data_gas = data_gas.loc[data_gas['Status'].isin(['Operating', 'Construction'])]
+    data_gas = data_gas.loc[data_gas['Status'].astype(str).str.casefold().isin(['operating', 'construction'])]
 
     # remove rows which have no geodata information
     data_gas = data_gas[data_gas['WKTFormat'].notna()]
@@ -89,13 +92,15 @@ def plot_original_pipeline_data():
         gas_lines = new_single_lines
 
         # read global energy monitor data
-        data_oil = pd.read_excel(get_raw_data_path(config_file, 'network_pipelines_oil'))
+        data_oil = read_pipeline_data(
+            'oil', get_raw_data_path(config_file, 'network_pipelines_oil'),
+            os.path.join(config_file['project_folder_path'], 'processed_data'))
 
         # filter pipeline data based on status
-        data_oil = data_oil.loc[data_oil['Status'].isin(['Operating', 'Construction'])]
+        data_oil = data_oil.loc[data_oil['Status'].astype(str).str.casefold().isin(['operating', 'construction'])]
 
         # remove rows which have no geodata information
-        data_gas = data_oil[data_oil['WKTFormat'].notna()]
+        data_oil = data_oil[data_oil['WKTFormat'].notna()]
         empty_rows = data_oil[data_oil['WKTFormat'] == '--'].index.tolist()
         data_oil.drop(empty_rows, inplace=True)
 

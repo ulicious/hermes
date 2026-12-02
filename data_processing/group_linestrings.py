@@ -18,6 +18,7 @@ from tqdm import tqdm
 
 from algorithm.methods_geographic import calc_distance_single_to_single, calc_distance_list_to_list
 from data_processing.helpers_misc import create_random_colors
+from data_processing.pipeline_source_data import read_pipeline_data
 
 import warnings
 warnings.filterwarnings('ignore')
@@ -642,13 +643,13 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
         return
 
     # read global energy monitor data
-    data = pd.read_excel(path_to_file)
+    data = read_pipeline_data(name, path_to_file, path_processed_data)
     if data.empty or 'WKTFormat' not in data.columns:
         logging.info('No usable %s pipeline rows found; keep empty network folder', name)
         return
 
     # filter pipeline data based on status
-    data = data.loc[data['Status'].isin(['Operating', 'Construction'])]
+    data = data.loc[data['Status'].astype(str).str.casefold().isin(['operating', 'construction'])]
 
     # remove rows which have no geodata information
     data = data[data['WKTFormat'].notna()]

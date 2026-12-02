@@ -7,8 +7,8 @@ plotting_config: '4_plotting_configuration.yaml'
 # raw-data filenames inside PROJECT_FOLDER/raw_data
 country_data: 'country_data.csv'
 location_data: 'location_data.csv'
-network_pipelines_gas: 'network_pipelines_gas.xlsx'
-network_pipelines_oil: 'network_pipelines_oil.xlsx'
+network_pipelines_gas: 'network_pipelines_gas.zip'
+network_pipelines_oil: 'network_pipelines_oil.zip'
 seaports: 'seaports.geojson'
 use_minimal_example: False
 use_low_storage: False  # distances are not precalculated --> lower storage demand but higher memory and time demand

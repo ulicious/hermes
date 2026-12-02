@@ -17,10 +17,9 @@ ZENODO_DATA_BASE_URL = 'https://zenodo.org/api/records/{}/files'.format(ZENODO_D
 ZENODO_CONFIGURED_DATA_FILES = {
     'country_data': ('country_data.csv', 'b83d231131455c66dcb86ffc7581a4ac'),
     'location_data': ('location_data.csv', '28dd310b4276d8f04b9ae6a23478ba39'),
-    'network_pipelines_gas': ('network_pipelines_gas.xlsx', '03452282e65fe8fb8a8fe9934c2d6f6c'),
-    'network_pipelines_oil': ('network_pipelines_oil.xlsx', '9970c32b11ee79341df6f4be94dc6009'),
     'seaports': ('seaports.geojson', 'cf7cec9a71fbdd429f40dd78dbb02542'),
 }
+PIPELINE_CONFIG_KEYS = ('network_pipelines_gas', 'network_pipelines_oil')
 ZENODO_FIXED_DATA_FILES = {
     'water.zip': 'e922f99c19605acf089272245a38405f',
     'natural_earth.zip': '53ff58b372937e390f89dc480cea6e09',
@@ -150,6 +149,8 @@ def normalize_algorithm_configuration(config_file):
                 "Raw-data filename '" + key + "' must be a filename without a directory: "
                 + filename
             )
+        if key in PIPELINE_CONFIG_KEYS and not filename.lower().endswith('.zip'):
+            raise ValueError("Raw-data filename '" + key + "' must be a ZIP file: " + filename)
         config_file[key] = filename
     for key, default_filename in CONFIG_REFERENCE_KEYS.items():
         if key not in config_file:
@@ -351,6 +352,10 @@ def _extract_natural_earth(path_raw_data):
 def download_raw_data(config_file):
     path_raw_data = os.path.join(config_file['project_folder_path'], 'raw_data')
     os.makedirs(path_raw_data, exist_ok=True)
+    for key in PIPELINE_CONFIG_KEYS:
+        archive_path = get_raw_data_path(config_file, key)
+        if not os.path.isfile(archive_path):
+            raise FileNotFoundError('Place the pipeline source ZIP in raw_data before setup: ' + archive_path)
     for config_key, (source_filename, expected_md5) in ZENODO_CONFIGURED_DATA_FILES.items():
         _download_zenodo_file(
             source_filename,

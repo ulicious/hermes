@@ -106,9 +106,9 @@ the initial Zenodo data download, and the selected memory/storage settings.
 
 ## Inputs and outputs
 
-Setup downloads the versioned input dataset from [Zenodo record 22031725](https://zenodo.org/records/22031725) to `PROJECT_FOLDER/raw_data/`. It verifies every file against the checksum published for this HERMES data release and extracts `natural_earth.zip`. The initial setup therefore requires Internet access; matching local files are reused on later setup runs.
+Place `network_pipelines_gas.zip` and `network_pipelines_oil.zip` in `PROJECT_FOLDER/raw_data/` before running setup. Setup downloads the other versioned input files from [Zenodo record 22031725](https://zenodo.org/records/22031725), verifies their checksums, and extracts `natural_earth.zip`. The initial setup therefore requires Internet access; matching local files are reused on later setup runs.
 
-The required `country_data`, `location_data`, `network_pipelines_gas`, `network_pipelines_oil`, and `seaports` settings in `1_algorithm_configuration.yaml` select the corresponding filenames inside `PROJECT_FOLDER/raw_data/`. The supplied configuration points to the files downloaded from the Zenodo record.
+The required `country_data`, `location_data`, `network_pipelines_gas`, `network_pipelines_oil`, and `seaports` settings in `1_algorithm_configuration.yaml` select the corresponding filenames inside `PROJECT_FOLDER/raw_data/`. The two pipeline settings must name ZIP files. During pipeline processing, HERMES extracts each original workbook from its ZIP to `PROJECT_FOLDER/processed_data/network_pipelines_gas_source.xlsx` or `network_pipelines_oil_source.xlsx`, joins its rows with the matching GeoJSON routes by `ProjectID`, and processes operating and construction pipelines. The routes stay in memory because some are too long for an Excel cell. The LNG terminal files in the gas ZIP are ignored. To rebuild existing pipeline outputs after changing a raw ZIP, set `infrastructure_enforce_update_of_data: True` in the algorithm configuration.
 
 Principal outputs are stored under:
 
@@ -121,7 +121,7 @@ See the documentation for the complete [workflow](https://hermes-h2.readthedocs.
 
 ## Data availability
 
-The input data for this HERMES release is published separately as **HERMES raw data** via DOI [10.5281/zenodo.22031725](https://doi.org/10.5281/zenodo.22031725). Setup downloads this fixed record automatically so that all users work with the same input version.
+The non-pipeline inputs for this HERMES release are published separately as **HERMES raw data** via DOI [10.5281/zenodo.22031725](https://doi.org/10.5281/zenodo.22031725). Setup downloads these files from the fixed record. The gas and oil pipeline ZIP archives are supplied separately in `PROJECT_FOLDER/raw_data/`; their release versions depend on the files placed there.
 
 ## System requirements
 
