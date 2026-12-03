@@ -24,13 +24,13 @@ run once in the order listed below. All switches are disabled by default.
      - Processed geographic and infrastructure data
    * - ``RUN_MAIN_ALGORITHM``
      - Run the heuristic routing algorithm.
-     - Processed data and ``start_destination_combinations.csv``
+     - Completed setup and a valid configuration; processing runs automatically.
    * - ``RUN_EXPORT_INFRASTRUCTURE``
      - Export infrastructure branches used by the algorithm.
-     - Processed infrastructure and a valid algorithm configuration
+     - Completed setup and a valid configuration; processing runs automatically.
    * - ``RUN_MIP_OPTIMIZATION``
      - Run optional mixed-integer validation.
-     - Preprocessing with ``create_mip_data: true`` and a working solver
+     - Completed setup and a working solver; required MIP inputs are built automatically.
    * - ``RUN_PROCESS_PLOT_DATA``
      - Prepare selected result sets for plotting.
      - Per-location files organized under
@@ -51,13 +51,17 @@ After adjusting the copied configuration, a normal first calculation uses:
 .. code-block:: python
 
    RUN_SETUP_PROJECT_FOLDER = False
-   RUN_PROCESS_RAW_DATA = True
-   RUN_CREATE_START_LOCATIONS = True
+   RUN_PROCESS_RAW_DATA = False
+   RUN_CREATE_START_LOCATIONS = False
    RUN_MAIN_ALGORITHM = True
 
-These stages may run in one invocation. Separate invocations are easier to
-diagnose and avoid repeating a successful expensive stage after a later stage
-fails. Once raw and processed data exist, disable stages that are not needed.
+The algorithm checks processing provenance and runs the required infrastructure
+and start-location scripts automatically. Successful checkpoints are reused after
+a failure. The processing switches remain available for explicit standalone runs.
+
+With ``RUN_ALGORITHM_CONFIG_BATCH``, each selected scenario step and its tracker
+check use the corresponding batch configuration. A separate default-config run
+is skipped. See :doc:`advanced_usage` for the batch workflow.
 
 Inputs and downloads
 ####################
@@ -85,6 +89,12 @@ not download a newer Natural Earth release independently.
 Outputs by stage
 ################
 
+Both infrastructure and start-location processing record successful generations
+and their input dependencies in ``processed_data/processing_tracker.json``.
+The algorithm checks this tracker before loading data. See
+:doc:`processing_tracker` for the dependency graph, resume behavior and first-run
+requirements.
+
 * Raw-data processing writes reusable infrastructure and geographic data below
   ``processed_data/``.
 * Start-location creation writes ``start_destination_combinations.csv``.
@@ -100,9 +110,9 @@ Outputs by stage
 Optional stages
 ###############
 
-MIP validation is not required for the heuristic workflow. It requires
-``create_mip_data: true`` during preprocessing and a compatible optimization
-solver and licence. The Gurobi Python package is installed with the normal
+MIP validation is optional for the heuristic workflow. Its input data are
+prepared automatically. It also needs a compatible optimization solver and
+licence. The Gurobi Python package is installed with the normal
 ``requirements.txt``; a valid Gurobi licence must be provided separately.
 
 Plotting is also optional. Configure the result sets in
@@ -114,12 +124,9 @@ then run the plotting stage.
 What to rerun
 #############
 
-* Raw infrastructure or preprocessing changes normally require raw-data
-  processing and start-location creation before the main algorithm.
-* Infrastructure conversion-only changes can use
-  ``infrastructure_update_only_conversion_costs_and_efficiency``.
-* Start-location conversion-only changes can use
-  ``start_locations_update_only_conversion_costs_and_efficiency``.
+* After changing raw data, referenced technology files or processing settings,
+  start the algorithm normally. Its tracker refreshes the affected infrastructure
+  and/or start-location stages automatically.
 * Routing-only changes normally require only the main algorithm. Existing
   per-location result files are treated as completed work, so use a new
   scenario or deliberately move old results when all locations must be rerun.

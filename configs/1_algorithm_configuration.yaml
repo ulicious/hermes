@@ -20,7 +20,6 @@ create_mip_data: True
 
 ## START LOCATIONS
 # parameters and assumptions for creating start locations
-start_locations_update_only_conversion_costs_and_efficiency: False  # if True, existing start locations are reused and only costs/efficiencies are updated
 number_locations: 10000
 start_location_area_type: 'rectangle'  # 'rectangle' or 'countries'
 start_location_minimal_latitude: -90
@@ -41,8 +40,6 @@ high_temp_heat_available_at_start: False
 
 ## INFRASTRUCTURE
 # parameters and assumptions for infrastructure processing
-infrastructure_enforce_update_of_data: False  # if certain infrastructure data has been calculated, we skip calculating again
-infrastructure_update_only_conversion_costs_and_efficiency: False  # set True if you only want to update infrastructure conversion costs and efficiencies
 infrastructure_minimal_latitude: -90
 infrastructure_maximal_latitude: 90
 infrastructure_minimal_longitude: -180
@@ -55,6 +52,7 @@ mid_temp_heat_available_at_pipelines: False
 high_temp_heat_available_at_pipelines: False
 minimal_distance_between_pipeline_connection_points: 50000  # [m] max distance between to connection points in pipeline (will be overwritten if minimal_example is applied)
 gap_distance: 20000  # [m] If distance between two networks is below gap_distance, then networks will be connected
+max_pipeline_route_distance: 50000  # [m] Add original gap connections when the complete existing route exceeds this limit
 calculate_k_best_pipeline_border_routes: False  # export k shortest cross-country routes between pipeline border nodes
 
 ## DESTINATION

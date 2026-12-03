@@ -57,6 +57,12 @@ def build_country_aliases(world):
     for alias in ('US', 'U.S.', 'USA', 'U.S.A.', 'United States',
                   'The United States', 'The United States of America'):
         aliases[normalize_country_key(alias)] = us_canonical
+
+    # Seaport data calls the Republic of the Congo "Congo". Resolve it via
+    # COG so it uses this dataset's NAME_EN and stays distinct from COD/DRC.
+    congo_canonical = aliases.get(normalize_country_key('COG'))
+    if congo_canonical is not None:
+        aliases[normalize_country_key('Congo')] = congo_canonical
     return aliases
 
 

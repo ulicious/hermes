@@ -196,13 +196,14 @@ def add_country_and_continent_to_pipeline_nodes(node_locations, path_raw_data=No
     return nodes
 
 
-def build_continent_connectivity(landmasses, gas_nodes, oil_nodes):
+def build_continent_connectivity(landmasses, gas_nodes, oil_nodes, world=None):
     connections = {
         continent: set(neighbours)
         for continent, neighbours in GEOGRAPHIC_LAND_CONTINENT_CONNECTIONS.items()
     }
 
-    world = _load_world()
+    if world is None:
+        world = _load_world()
 
     for graph_continents in _get_pipeline_continents_by_graph(gas_nodes, world).values():
         for index, continent_a in enumerate(graph_continents):

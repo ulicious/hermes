@@ -246,13 +246,14 @@ def process_line_super(original_line, minimal_distance_between_node=50000, singl
         edge_number_local = 0
 
         coords = line.coords
+        # CoordinateSequence.xy copies every coordinate. Reuse these arrays
+        # instead of copying a long pipeline again for every vertex.
+        coordinates_x, coordinates_y = coords.xy
 
         # Calculate distance of line string
         coords_before = None
         total_distance = 0
-        for i_x, x in enumerate(coords.xy[0]):
-            x = x
-            y = coords.xy[1][i_x]
+        for x, y in zip(coordinates_x, coordinates_y):
 
             if coords_before is not None:
                 total_distance += calc_distance((y, x), (coords_before[1], coords_before[0])).meters
@@ -275,18 +276,15 @@ def process_line_super(original_line, minimal_distance_between_node=50000, singl
 
             # sort points to ensure that they have same order
             line_used_to_sort = LineString(points)
-            points = [Point([line_used_to_sort.coords.xy[0][i], line_used_to_sort.coords.xy[1][i]])
-                      for i in range(len(line_used_to_sort.coords.xy[0]))]
+            points = [Point((x, y)) for x, y in zip(*line_used_to_sort.coords.xy)]
 
             # sort coords to ensure that they have same order
             points_in_line_list = []
-            for i_x, x in enumerate(coords.xy[0]):
-                y = coords.xy[1][i_x]
+            for x, y in zip(coordinates_x, coordinates_y):
                 points_in_line_list.append(Point((x, y)))
 
             line_used_to_sort = LineString(points_in_line_list)
-            coords = [Point([line_used_to_sort.coords.xy[0][i], line_used_to_sort.coords.xy[1][i]])
-                      for i in range(len(line_used_to_sort.coords.xy[0]))]
+            coords = [Point((x, y)) for x, y in zip(*line_used_to_sort.coords.xy)]
 
             # this list is used to create the linestrings between the points
             # each time an edge is created, we reset the list to start a new linestring
@@ -434,11 +432,11 @@ def process_line_super(original_line, minimal_distance_between_node=50000, singl
             # distance is lower than minimal distance between nodes.
             # Therefore, add no more intermediate points and only use boundaries
 
-            node_start = [round(coords.xy[0][0], rounding_precision), round(coords.xy[1][0], rounding_precision)]
+            node_start = [round(coordinates_x[0], rounding_precision), round(coordinates_y[0], rounding_precision)]
             nodes.append(node_start)
             node_number_local += 1
 
-            node_end = [round(coords.xy[0][-1], rounding_precision), round(coords.xy[1][-1], rounding_precision)]
+            node_end = [round(coordinates_x[-1], rounding_precision), round(coordinates_y[-1], rounding_precision)]
             nodes.append(node_end)
             node_number_local += 1
 
@@ -1015,7 +1013,9 @@ def process_network_data_to_network_objects_with_additional_connection_points(na
                      path_network_data, name_network)
         return empty_graphs, empty_nodes
 
-    for file in tqdm(files):
+    network_progress = tqdm(files, desc=f'{name_network}: build networks', unit='network')
+    for file in network_progress:
+        network_progress.set_postfix_str(file, refresh=False)
 
         graph_number = int(file.split('_')[-1].split('.')[0])
         node_number = 0
@@ -1054,6 +1054,9 @@ def process_network_data_to_network_objects_with_additional_connection_points(na
 
             parallel_lines = line_gdf[line_gdf.duplicated(subset=['geom_start', 'geom_end'], keep=False)]
 
+            logging.info('%s %s: checking %s parallel-line candidates',
+                         name_network, file, len(parallel_lines))
+
             def process_parallel_lines(line_index):
 
                 duplicate_lines = []
@@ -1078,8 +1081,9 @@ def process_network_data_to_network_objects_with_additional_connection_points(na
                 if duplicate_lines:
                     return duplicate_lines
 
-            inputs = tqdm(parallel_lines.index)
+            inputs = tqdm(parallel_lines.index, desc='Submit parallel-line checks', unit='line')
             results = Parallel(n_jobs=number_workers)(delayed(process_parallel_lines)(i) for i in inputs)
+            logging.info('%s %s: parallel-line checks finished', name_network, file)
 
             lines_to_remove = []
             for r in results:
@@ -1101,15 +1105,19 @@ def process_network_data_to_network_objects_with_additional_connection_points(na
             # merge line segments to whole lines
             lines = MultiLineString(line_gdf['geometry'].tolist())
             lines = shapely.line_merge(lines)
-            lines = [l for l in lines.geoms]
+            # Removing parallel branches can leave one LineString. Normalize
+            # both single and multipart results before adding connection points.
+            lines = list(shapely.get_parts(lines))
 
             minimal_distances = []
             for i in range(len(lines)):
                 minimal_distances.append(minimal_distance_between_node)
 
             # inputs = tqdm(inputs)
+            logging.info('%s %s: adding connection points to %s lines', name_network, file, len(lines))
             results = Parallel(n_jobs=number_workers)(delayed(process_line_super)(i, j)
                                                       for i, j in zip(lines, minimal_distances))
+            logging.info('%s %s: connection points finished', name_network, file)
 
             for r in results:
                 if r[0] is None:

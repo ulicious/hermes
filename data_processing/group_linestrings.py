@@ -20,6 +20,8 @@ from tqdm import tqdm
 from algorithm.methods_geographic import calc_distance_single_to_single, calc_distance_list_to_list
 from data_processing.helpers_misc import create_random_colors
 from data_processing.pipeline_source_data import filter_pipeline_fuel, read_pipeline_data
+from data_processing.pipeline_topology import build_pipeline_networks
+from data_processing.configuration import DEFAULT_MAX_PIPELINE_ROUTE_DISTANCE
 
 import warnings
 warnings.filterwarnings('ignore')
@@ -672,7 +674,7 @@ def _linear_parts(geom):
     """Keep only nonempty line geometry after clipping or subtracting an area."""
     if geom.is_empty:
         return []
-    if isinstance(geom, (LineString, MultiLineString)):
+    if isinstance(geom, LineString):
         return [geom]
     if hasattr(geom, 'geoms'):
         return [part for item in geom.geoms for part in _linear_parts(item)]
@@ -694,7 +696,8 @@ def _lines_near_point_outside_frame(lines, destination, frame_polygon, gap_dista
 
 
 def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_distance, boundaries, destination,
-                      use_minimal_example=False):
+                      use_minimal_example=False,
+                      max_pipeline_route_distance=DEFAULT_MAX_PIPELINE_ROUTE_DISTANCE):
 
     """
     Reads global energy monitor data, filters pipeline data based on status, removes rows with no geodata information,
@@ -706,6 +709,7 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
     @param int num_cores: Number of CPU cores to use for parallel processing (default is 4).
     @param bool use_minimal_example: Indicates if only subset of data should be used
     @param float gap_distance: connects two linestrings automatically if their distance is below gap_distance
+    @param float max_pipeline_route_distance: absolute existing-route limit in metres for original gap candidates
     """
     name_folder = path_processed_data + name + '_network_data/'
     os.makedirs(name_folder, exist_ok=True)
@@ -781,41 +785,8 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
                      name)
         return
 
-    logging.info('Group single lines to networks')
-    single_lines = process_line_strings(single_lines, num_cores, gap_distance, with_adding_lines=True)
-    single_lines = process_line_strings(single_lines, num_cores, gap_distance, with_adding_lines=True, extend_lines=True)
-
-    logging.info('Check created networks')
-    checked_single_lines = set()
-    for network_index, network in enumerate(single_lines, start=1):
-        if isinstance(network, MultiLineString):
-            logging.info('Checking %s pipeline network %d/%d (%d line parts)',
-                         name, network_index, len(single_lines), len(network.geoms))
-            check_started = time.monotonic()
-            connected_parts = _repair_components_with_close_gaps(list(network.geoms), gap_distance)
-            logging.info('Checked %s pipeline network %d/%d in %.1f s: %d components',
-                         name, network_index, len(single_lines), time.monotonic() - check_started,
-                         len(connected_parts))
-            if len(connected_parts) > 1:
-                remaining_gaps = []
-                for first, second in itertools.combinations(connected_parts, 2):
-                    if not _bounds_could_bridge(first.bounds, second.bounds, gap_distance):
-                        continue
-                    point_first, point_second = ops.nearest_points(first, second)
-                    remaining_gaps.append(calc_distance_single_to_single(
-                        point_first.y, point_first.x, point_second.y, point_second.x))
-                nearest_gap = min(remaining_gaps, default=math.inf)
-                if nearest_gap <= gap_distance:
-                    logging.warning(
-                        '%s pipeline network still disconnected: %d separate components; '
-                        'nearest gap %.1f km (limit %.1f km), bounds %s',
-                        name, len(connected_parts), nearest_gap / 1000, gap_distance / 1000,
-                        tuple(round(value, 4) for value in network.bounds))
-            checked_single_lines.update(connected_parts)
-        else:
-            checked_single_lines.add(network)
-
-    networks_to_save = [network for network in checked_single_lines if not network.is_empty]
+    logging.info('Group %s pipeline sections and check original local gaps', name)
+    networks_to_save = build_pipeline_networks(single_lines, gap_distance, max_pipeline_route_distance)
     logging.info('Saving %d %s pipeline networks', len(networks_to_save), name)
     save_started = time.monotonic()
     for network_number, network in enumerate(networks_to_save):

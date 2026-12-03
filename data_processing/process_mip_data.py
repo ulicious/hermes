@@ -36,7 +36,7 @@ def create_bidirectional_distances(distances):
 
 
 def calculate_road_distances(tolerance, infrastructure, single_point=None, single_point_name='',
-                             use_landmass_filter=False):
+                             use_landmass_filter=False, path_raw_data=None):
 
     # todo: road distances between ports if they are not on same landmass --> should not exist
     tolerance = _as_float_or_inf(tolerance)
@@ -46,7 +46,7 @@ def calculate_road_distances(tolerance, infrastructure, single_point=None, singl
         logger.warning('Cannot calculate road distances because infrastructure longitude/latitude columns are missing')
         return pd.DataFrame(columns=['pointA', 'pointB', 'same_landmass', 'distance'])
 
-    land = load_land()
+    land = load_land(path_raw_data)
 
     # Explode into distinct landmasses (connected polygons)
     land_union = unary_union(land.geometry)
@@ -304,7 +304,8 @@ def prepare_global_mip_data(options, ports, config_file, techno_economic_data_co
     logger.info('Saved %s global infrastructure options', len(mip_options))
 
     logger.info('Calculate global road and new-pipeline distances')
-    road_distances = calculate_road_distances(config_file['tolerance_distance'], mip_options)
+    road_distances = calculate_road_distances(config_file['tolerance_distance'], mip_options,
+                                             path_raw_data=os.path.join(config_file['project_folder_path'], 'raw_data'))
     max_length_new_segment = _as_float_or_inf(config_file['max_length_new_segment'])
     no_road_multiplier = _as_float_or_inf(config_file['no_road_multiplier'])
     new_pipeline_distances = road_distances[

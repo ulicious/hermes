@@ -1,4 +1,5 @@
 import hashlib
+import math
 import os
 import shutil
 import sys
@@ -10,6 +11,7 @@ import yaml
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_TEMPLATE_FOLDER = os.path.join(PROJECT_ROOT, 'configs')
+DEFAULT_MAX_PIPELINE_ROUTE_DISTANCE = 50000
 
 ZENODO_DATA_RECORD_ID = '22031725'
 ZENODO_DATA_DOI = '10.5281/zenodo.22031725'
@@ -67,7 +69,6 @@ BOOLEAN_CONFIG_KEYS = [
     'use_low_storage',
     'use_low_memory',
     'create_mip_data',
-    'start_locations_update_only_conversion_costs_and_efficiency',
     'use_voronoi_cells',
     'weight_hydrogen_costs_by_quantity',
     'each_country_at_least_one_location',
@@ -75,8 +76,6 @@ BOOLEAN_CONFIG_KEYS = [
     'low_temp_heat_available_at_start',
     'mid_temp_heat_available_at_start',
     'high_temp_heat_available_at_start',
-    'infrastructure_enforce_update_of_data',
-    'infrastructure_update_only_conversion_costs_and_efficiency',
     'calculate_k_best_pipeline_border_routes',
     'low_temp_heat_available_at_ports',
     'mid_temp_heat_available_at_ports',
@@ -128,6 +127,17 @@ def _as_bool(value):
 
 
 def normalize_algorithm_configuration(config_file):
+    route_limit = config_file.get('max_pipeline_route_distance', DEFAULT_MAX_PIPELINE_ROUTE_DISTANCE)
+    if (isinstance(route_limit, bool) or not isinstance(route_limit, (int, float))
+            or not math.isfinite(route_limit) or route_limit <= 0):
+        raise ValueError('max_pipeline_route_distance must be a finite positive distance in metres.')
+    config_file['max_pipeline_route_distance'] = route_limit
+    # Older project files may still contain these switches. Provenance now
+    # determines every refresh, so they have no effect on the effective config.
+    for key in ('infrastructure_enforce_update_of_data',
+                'infrastructure_update_only_conversion_costs_and_efficiency',
+                'start_locations_update_only_conversion_costs_and_efficiency'):
+        config_file.pop(key, None)
     for key in BOOLEAN_CONFIG_KEYS:
         if key in config_file:
             config_file[key] = _as_bool(config_file[key])

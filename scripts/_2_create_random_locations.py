@@ -33,14 +33,12 @@ from data_processing.configuration import (
 )
 from data_processing.country_names import (canonicalize_country_index,
                                            validate_canonical_country_column)
+from data_processing.processing_plan import create_processing_tracker, START_STAGES
 
 import warnings
 warnings.filterwarnings("ignore")
 
 logging.basicConfig(level=logging.INFO)
-
-time_start = time.time()
-
 
 def _as_float_or_inf(value):
     if isinstance(value, str):
@@ -96,15 +94,13 @@ def calculate_start_mip_distances_like_heuristic(config_file, options, starting_
 
 
 def print_start_location_configuration(config_file):
-    conversion_update_only = config_file['start_locations_update_only_conversion_costs_and_efficiency']
     print('Selected start-location settings:')
     print('Configuration file: ' + str(config_file.get('_configuration_path')))
     print('Conversion config: ' + get_referenced_config_path(config_file, 'conversion_config'))
     print('Project folder: ' + str(config_file['project_folder_path']))
     print('Country data: ' + str(config_file['country_data']))
     print('Location data: ' + str(config_file['location_data']))
-    print('Start-location update mode - conversion costs/efficiencies only: '
-          + str(config_file['start_locations_update_only_conversion_costs_and_efficiency']))
+    print('Processing updates: determined automatically by the tracker')
     print('MIP data enabled: ' + str(config_file['create_mip_data']))
     print('Voronoi cells enabled: ' + str(config_file['use_voronoi_cells']))
     print('Hydrogen cost weighting by quantity: ' + str(config_file['weight_hydrogen_costs_by_quantity']))
@@ -116,9 +112,6 @@ def print_start_location_configuration(config_file):
         + '/'
         + str(config_file['high_temp_heat_available_at_start'])
     )
-    if conversion_update_only:
-        return
-
     print('Minimal example: ' + str(config_file['use_minimal_example']))
     print('Low memory mode: ' + str(config_file['use_low_memory']))
     print('Configured cores: ' + str(config_file['number_cores']))
@@ -148,40 +141,9 @@ def print_start_location_configuration(config_file):
     print('Island area threshold: ' + str(config_file['island_area_threshold']))
 
 
-config_file = load_algorithm_configuration()
-print_start_location_configuration(config_file)
-
-path_raw_data = config_file['project_folder_path'] + 'raw_data/'
-
-num_cores = config_file['number_cores']
-if num_cores == 'max':
-    num_cores = multiprocessing.cpu_count() - 1
-else:
-    num_cores = min(num_cores, multiprocessing.cpu_count() - 1)
-
-start_locations_update_only_conversion_costs_and_efficiency = \
-    config_file['start_locations_update_only_conversion_costs_and_efficiency']
-logging.info(
-    'Start-location conversion update only: %s | heat start low/mid/high: %s/%s/%s',
-    start_locations_update_only_conversion_costs_and_efficiency,
-    config_file['low_temp_heat_available_at_start'],
-    config_file['mid_temp_heat_available_at_start'],
-    config_file['high_temp_heat_available_at_start'],
-)
-
-world_surface = Polygon([Point([-180, -90]), Point([-180, 90]), Point([180, 90]), Point([180, -90])])
-world = load_world(path_raw_data)
-
-levelized_costs_location = pd.read_csv(
-    get_raw_data_path(config_file, 'location_data'), index_col=0, sep=';')
-levelized_costs_country = pd.read_csv(
-    get_raw_data_path(config_file, 'country_data'), index_col=0)
-levelized_costs_country = canonicalize_country_index(levelized_costs_country, world)
-
-techno_economic_data_conversion, _ = load_technology_data(config_file)
-
-if not start_locations_update_only_conversion_costs_and_efficiency:
-
+def _create_start_geometries(config_file, num_cores, world, levelized_costs_location,
+                             levelized_costs_country, techno_economic_data_conversion):
+    path_raw_data = os.path.join(config_file['project_folder_path'], 'raw_data') + os.sep
     logging.info('Create new locations')
 
     states = load_states(path_raw_data)
@@ -417,88 +379,69 @@ if not start_locations_update_only_conversion_costs_and_efficiency:
     if config_file['use_voronoi_cells']:
         locations = attach_voronoi_cells_to_locations(locations, config_file)
 
-        # process polygons for better readability
-        locations['geometry'] \
-            = locations['geometry'].apply(lambda x: x.wkt)
-
         locations.reset_index(drop=True, inplace=True)
+    else:
+        locations['geometry'] = [Point(lon, lat) for lon, lat in zip(locations.longitude, locations.latitude)]
+    return locations
 
-        validate_canonical_country_column(
-            locations, 'country_start', world, 'new start_destination_combinations.csv')
-        locations.to_csv(config_file['project_folder_path'] + 'start_destination_combinations.csv')
 
-        # make again valid polygons
-        locations['geometry'] = locations['geometry'].apply(shapely.wkt.loads)
-
-else:
-    logging.info('Update existing locations')
-    # locations = pd.read_excel(config_file['project_folder_path'] + 'start_destination_combinations.xlsx', index_col=0)
-    locations = pd.read_csv(config_file['project_folder_path'] + 'start_destination_combinations.csv', index_col=0)
-    validate_canonical_country_column(
-        locations, 'country_start', world, 'start_destination_combinations.csv')
-
-    # remove all previous costs
-    columns_to_keep = ['longitude', 'latitude', 'country_start', 'continent_start', 'geometry']
-    locations = locations[columns_to_keep]
-
+def _attach_start_costs(config_file, locations, world, levelized_costs_location,
+                        levelized_costs_country, techno_economic_data_conversion):
     # convert polygon strings to shapely objects
     if config_file['use_voronoi_cells']:
-        locations['geometry'] \
-            = locations['geometry'].apply(shapely.wkt.loads)
 
-# convert polygon strings to shapely objects
-if config_file['use_voronoi_cells']:
+        if 'polygon' in levelized_costs_location.columns:
+            levelized_costs_location['polygon'] \
+                = levelized_costs_location['polygon'].apply(shapely.wkt.loads)
 
-    if 'polygon' in levelized_costs_location.columns:
-        levelized_costs_location['polygon'] \
-            = levelized_costs_location['polygon'].apply(shapely.wkt.loads)
+        # Create a spatial index
+        spatial_index = index.Index()
+        for i in levelized_costs_location.index:
 
-    # Create a spatial index
-    spatial_index = index.Index()
-    for i in levelized_costs_location.index:
+            if 'polygon' not in levelized_costs_location.columns:
 
-        if 'polygon' not in levelized_costs_location.columns:
+                longitude = levelized_costs_location.loc[i, 'longitude']
+                latitude = levelized_costs_location.loc[i, 'latitude']
 
-            longitude = levelized_costs_location.loc[i, 'longitude']
-            latitude = levelized_costs_location.loc[i, 'latitude']
+                poly = Polygon([Point(longitude+0.25, latitude-0.25),
+                                Point(longitude+0.25, latitude+0.25),
+                                Point(longitude-0.25, latitude+0.25),
+                                Point(longitude-0.25, latitude-0.25)])
 
-            poly = Polygon([Point(longitude+0.25, latitude-0.25),
-                            Point(longitude+0.25, latitude+0.25),
-                            Point(longitude-0.25, latitude+0.25),
-                            Point(longitude-0.25, latitude-0.25)])
+            else:
+                poly = levelized_costs_location.loc[i, 'polygon']
 
-        else:
-            poly = levelized_costs_location.loc[i, 'polygon']
+            spatial_index.insert(i, poly.bounds)
+    else:
+        spatial_index = None
 
-        spatial_index.insert(i, poly.bounds)
-else:
-    spatial_index = None
+    for i in locations.index:
+        country_start = locations.at[i, 'country_start']
 
-for i in locations.index:
-    country_start = locations.at[i, 'country_start']
+        adjusted_latitude = round_to_quarter(locations.at[i, 'latitude'])
+        adjusted_longitude = round_to_quarter(locations.at[i, 'longitude'])
+        adjusted_coords = str(int(adjusted_longitude * 100)) + 'x' + str(int(adjusted_latitude * 100))
 
-    adjusted_latitude = round_to_quarter(locations.at[i, 'latitude'])
-    adjusted_longitude = round_to_quarter(locations.at[i, 'longitude'])
-    adjusted_coords = str(int(adjusted_longitude * 100)) + 'x' + str(int(adjusted_latitude * 100))
+        locations = attach_feedstock_costs_and_interest_rate(i, locations, techno_economic_data_conversion, country_start,
+                                                             adjusted_latitude, adjusted_longitude,
+                                                             levelized_costs_location, levelized_costs_country, config_file,
+                                                             spatial_index)
 
-    locations = attach_feedstock_costs_and_interest_rate(i, locations, techno_economic_data_conversion, country_start,
-                                                         adjusted_latitude, adjusted_longitude,
-                                                         levelized_costs_location, levelized_costs_country, config_file,
-                                                         spatial_index)
+    logging.info('Calculate conversion costs and efficiency')
+    locations = attach_conversion_costs_and_efficiency_to_start_locations(locations, techno_economic_data_conversion, config_file)
 
-logging.info('Calculate conversion costs and efficiency')
-locations = attach_conversion_costs_and_efficiency_to_start_locations(locations, techno_economic_data_conversion, config_file)
+    columns_to_keep = ['longitude', 'latitude', 'country_start', 'continent_start', 'geometry', 'Hydrogen_Gas_Quantity'] + config_file['available_commodity']
+    locations = locations[columns_to_keep]
 
-columns_to_keep = ['longitude', 'latitude', 'country_start', 'continent_start', 'geometry', 'Hydrogen_Gas_Quantity'] + config_file['available_commodity']
-locations = locations[columns_to_keep]
+    validate_canonical_country_column(
+        locations, 'country_start', world, 'new start_destination_combinations.csv')
+    locations['geometry'] = locations['geometry'].apply(lambda x: x.wkt)
+    locations.to_csv(config_file['project_folder_path'] + 'start_destination_combinations.csv')
 
-validate_canonical_country_column(
-    locations, 'country_start', world, 'new start_destination_combinations.csv')
-locations['geometry'] = locations['geometry'].apply(lambda x: x.wkt)
-locations.to_csv(config_file['project_folder_path'] + 'start_destination_combinations.csv')
+    return locations
 
-create_mip_data = config_file['create_mip_data']
-if create_mip_data:
+
+def _create_start_mip_distances(config_file, locations):
     path = config_file['project_folder_path'] + '/processed_data/'
 
     options = pd.read_csv(path + 'mip_data/' + 'options.csv', index_col=0)
@@ -525,9 +468,50 @@ if create_mip_data:
         new_pipeline_distances.to_csv(path + 'mip_data/' + str(ind) + '_start_new_pipeline_distances.csv')
 
 
-if time.time() - time_start < 60:
-    print('total processing time [s]: ' + str(time.time() - time_start))
-elif time.time() - time_start < 3600:
-    print('total processing time [m]: ' + str((time.time() - time_start) / 60))
-else:
-    print('total processing time [h]: ' + str((time.time() - time_start) / 60 / 60))
+def main(config_file=None):
+    config_file = config_file or load_algorithm_configuration()
+    print_start_location_configuration(config_file)
+    started = time.time()
+    raw = os.path.join(config_file['project_folder_path'], 'raw_data') + os.sep
+    processed = os.path.join(config_file['project_folder_path'], 'processed_data')
+    geometry_path = os.path.join(processed, 'start_location_geometries.csv')
+    locations_path = os.path.join(config_file['project_folder_path'], 'start_destination_combinations.csv')
+    available_cores = max(1, multiprocessing.cpu_count() - 1)
+    requested = config_file['number_cores']
+    cores = available_cores if requested == 'max' else max(1, min(requested, available_cores))
+
+    with create_processing_tracker(config_file) as tracker:
+        world = load_world(raw)
+        location_costs = pd.read_csv(get_raw_data_path(config_file, 'location_data'), index_col=0, sep=';')
+        country_costs = pd.read_csv(get_raw_data_path(config_file, 'country_data'), index_col=0)
+        country_costs = canonicalize_country_index(country_costs, world)
+        conversion_data, _ = load_technology_data(config_file)
+        with tracker.stage('start_geometries') as stage:
+            if not stage.reused:
+                locations = _create_start_geometries(config_file, cores, world, location_costs,
+                                                     country_costs, conversion_data)
+                validate_canonical_country_column(locations, 'country_start', world, 'start geometries')
+                geometry = locations[['longitude', 'latitude', 'country_start', 'continent_start', 'geometry']].copy()
+                geometry['geometry'] = geometry['geometry'].apply(lambda value: value.wkt)
+                geometry.to_csv(geometry_path)
+        # Geometry has its own immutable generation; cost updates never overwrite it.
+        locations = pd.read_csv(geometry_path, index_col=0)
+        locations['geometry'] = locations['geometry'].apply(shapely.wkt.loads)
+        with tracker.stage('start_locations') as stage:
+            if not stage.reused:
+                locations = _attach_start_costs(config_file, locations, world, location_costs,
+                                                country_costs, conversion_data)
+            else:
+                locations = pd.read_csv(locations_path, index_col=0)
+        if config_file['create_mip_data']:
+            with tracker.stage('start_mip_distances') as stage:
+                if not stage.reused:
+                    _create_start_mip_distances(config_file, locations)
+                    stage.expect_files(['mip_data/' + str(node) + suffix for node in locations.index
+                                        for suffix in ('_start_road_distances.csv', '_start_new_pipeline_distances.csv')])
+        tracker.require_current([name for name in START_STAGES if tracker.specs[name].required])
+    logging.info('Start-location processing completed in %.1f s. Tracker: %s', time.time() - started, tracker.path)
+
+
+if __name__ == '__main__':
+    main()

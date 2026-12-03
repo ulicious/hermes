@@ -16,6 +16,7 @@ from data_processing.helpers_geometry import get_destination_information
 from data_processing.natural_earth_data import load_world
 from data_processing.configuration import load_technology_data
 from data_processing.country_names import validate_canonical_country_column
+from data_processing.processing_plan import ensure_usable_processed_data
 
 
 def _read_csv_or_empty(path, columns=None, index_col=0, dtype=None):
@@ -90,6 +91,9 @@ def prepare_data_and_configuration_dictionary(config_file):
         - configuration dictionary
         - dataframe with location information
     """
+
+    # Refresh incompatible inputs before reading locations, networks or distances.
+    ensure_usable_processed_data(config_file)
 
     # paths
     path_project_folder = config_file['project_folder_path']

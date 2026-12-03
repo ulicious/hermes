@@ -39,7 +39,7 @@ Then:
 1. Open `_run_workflow.py` and set `PROJECT_FOLDER` to a separate working directory.
 2. Set only `RUN_SETUP_PROJECT_FOLDER = True` and run `python _run_workflow.py`.
 3. Edit the four YAML configuration files copied into `PROJECT_FOLDER`.
-4. Disable setup and enable the required processing stages in `_run_workflow.py`.
+4. Disable setup and enable `RUN_MAIN_ALGORITHM` (required processing runs automatically) in `_run_workflow.py`.
 5. Run `python _run_workflow.py` again.
 
 All runner switches are disabled by default. Setup overwrites copied configuration files when it is deliberately run again. Input files that already match the published checksums are reused.
@@ -63,8 +63,8 @@ After setup and configuration, select these runner stages:
 
 ```python
 RUN_SETUP_PROJECT_FOLDER = False
-RUN_PROCESS_RAW_DATA = True
-RUN_CREATE_START_LOCATIONS = True
+RUN_PROCESS_RAW_DATA = False
+RUN_CREATE_START_LOCATIONS = False
 RUN_MAIN_ALGORITHM = True
 ```
 
@@ -108,7 +108,9 @@ the initial Zenodo data download, and the selected memory/storage settings.
 
 Place `network_pipelines_gas.zip` and `network_pipelines_oil.zip` in `PROJECT_FOLDER/raw_data/` before running setup. Setup downloads the other versioned input files from [Zenodo record 22031725](https://zenodo.org/records/22031725), verifies their checksums, and extracts `natural_earth.zip`. The initial setup therefore requires Internet access; matching local files are reused on later setup runs.
 
-The required `country_data`, `location_data`, `network_pipelines_gas`, `network_pipelines_oil`, and `seaports` settings in `1_algorithm_configuration.yaml` select the corresponding filenames inside `PROJECT_FOLDER/raw_data/`. The two pipeline settings must name ZIP files. During pipeline processing, HERMES extracts each original workbook from its ZIP to `PROJECT_FOLDER/processed_data/network_pipelines_gas_source.xlsx` or `network_pipelines_oil_source.xlsx`, joins its rows with the matching GeoJSON routes by `ProjectID`, and processes operating and construction pipelines. The oil network includes only rows with `Fuel = Oil`; NGL pipelines are excluded. The routes stay in memory because some are too long for an Excel cell. The LNG terminal files in the gas ZIP are ignored. To rebuild existing pipeline outputs after changing a raw ZIP, set `infrastructure_enforce_update_of_data: True` in the algorithm configuration.
+The required `country_data`, `location_data`, `network_pipelines_gas`, `network_pipelines_oil`, and `seaports` settings in `1_algorithm_configuration.yaml` select the corresponding filenames inside `PROJECT_FOLDER/raw_data/`. The two pipeline settings must name ZIP files. During pipeline processing, HERMES extracts each original workbook from its ZIP to `PROJECT_FOLDER/processed_data/network_pipelines_gas_source.xlsx` or `network_pipelines_oil_source.xlsx`, joins its rows with the matching GeoJSON routes by `ProjectID`, and processes operating and construction pipelines. The oil network includes only rows with `Fuel = Oil`; NGL pipelines are excluded. The routes stay in memory because some are too long for an Excel cell. The LNG terminal files in the gas ZIP are ignored. Infrastructure processing records verified input and output generations in `processed_data/processing_tracker.json`. Changed raw data or relevant configuration invalidate their dependent stages automatically.
+
+Before loading data, the algorithm compares the tracker with the active configuration and input contents, including start-location costs and dependent distance tables. It automatically runs infrastructure and/or start-location processing for missing, incomplete or outdated stages, then validates the results again. Existing outputs without provenance are regenerated once; successful tracked stages are reused after interruptions. Manual recalculation switches are no longer needed. See [processing provenance and dependencies](doc/processing_tracker.rst) for the complete dependency graph and startup behavior.
 
 Principal outputs are stored under:
 

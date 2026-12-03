@@ -290,11 +290,11 @@ def randlatlon1(min_latitude, max_latitude, min_longitude, max_longitude):
             return Lon, Lat
 
 
-def get_destination(config_file):
+def get_destination(config_file, world=None, states=None):
     # create shapely object of destination
 
     import logging
     logging.getLogger("fiona").setLevel(logging.ERROR)
     logging.getLogger("fiona._env").setLevel(logging.ERROR)
 
-    return get_destination_information(config_file)['location']
+    return get_destination_information(config_file, world=world, states=states)['location']

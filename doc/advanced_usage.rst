@@ -77,10 +77,32 @@ Place alternative ``.yaml`` or ``.yml`` files in
 
    RUN_ALGORITHM_CONFIG_BATCH = True
 
-The runner processes the files in case-insensitive filename order. When normal
-``RUN_*`` switches are enabled at the same time, those stages run before the
-batch. Each scenario uses its own result directory and skips locations already
-represented by a per-location result or status file there.
+The runner processes the files sequentially in case-insensitive filename order.
+Batch mode replaces the default-configuration run. Each batch file supplies the
+scientific settings and input references for its own run; settings are not merged
+from ``1_algorithm_configuration.yaml``. The shared project folder comes from
+``PROJECT_FOLDER`` in the runner. Referenced technology configurations remain
+relative to that project folder.
+
+Before each scenario loads its algorithm inputs, the tracker compares its
+processed data and start locations with that scenario's input files and settings.
+It automatically runs infrastructure and/or start-location processing for
+outdated stages. Shared, compatible generations are reused across scenarios;
+different input selections invalidate only their dependent stages. The shared
+processed-data directory contains the generations from the most recent
+successful scenario, rather than a separate cache for every configuration.
+
+The main algorithm runs once per batch file even when ``RUN_MAIN_ALGORITHM`` is
+false. Other enabled ``RUN_*`` stages run for each scenario, in workflow order,
+with the same batch configuration. Explicit infrastructure and start-location
+switches are optional because algorithm startup performs the required updates.
+If selected, project setup remains one separate bootstrap step before the batch.
+The runner pins both the project and scenario paths in each subprocess's
+environment so inherited configuration variables cannot redirect the run.
+
+Each scenario uses its own result directory and skips locations already
+represented by a per-location result or status file there. A failed stage stops
+the batch before the next scenario starts.
 
 The batch directory can be changed in ``_run_workflow.py`` through
 ``ALGORITHM_CONFIG_BATCH_FOLDER``.

@@ -8,6 +8,7 @@ import pandas as pd
 from data_processing.helpers_geometry import get_destination
 from data_processing.configuration import load_algorithm_configuration, load_technology_data
 from data_processing.result_serialization import parse_result_literal
+from data_processing.processing_plan import ensure_usable_processed_data
 from mixed_integer_program.mip_data_helpers import (
     load_minimal_mip_case,
     load_static_mip_graph,
@@ -198,9 +199,10 @@ def configure_mip_logging(show_mip_logs=True):
     incumbent_logger.propagate = True
 
 
-def load_configuration_and_technology_data():
-    """Load settings and techno-economic assumptions used by every MIP run."""
+def load_configuration_and_technology_data(extra_stages=()):
+    """Refresh inputs before loading techno-economic assumptions for a MIP run."""
     config_file = load_algorithm_configuration()
+    ensure_usable_processed_data(config_file, extra_stages=extra_stages)
     conversion_data, transport_data = load_technology_data(config_file)
     return config_file, conversion_data, transport_data
 
@@ -500,7 +502,8 @@ def run_mip_optimization(use_minimal_example=False, solve=True,
                          show_mip_logs=True):
     """Central entry point for both the diagnostic example and real MIP runs."""
     configure_mip_logging(show_mip_logs)
-    config_file, conversion_data, transport_data = load_configuration_and_technology_data()
+    extra_stages = ('mip_example',) if use_minimal_example else ('mip_graph', 'start_mip_distances')
+    config_file, conversion_data, transport_data = load_configuration_and_technology_data(extra_stages)
     initialize_mip_incumbent_history_file(config_file)
     start = time.time()
     if use_minimal_example:

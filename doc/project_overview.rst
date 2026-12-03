@@ -95,12 +95,9 @@ Alternative algorithm configurations write to
 What to rerun after a change
 ############################
 
-* Changes to raw infrastructure or preprocessing settings normally require
-  steps 1 and 2 before rerunning the algorithm.
-* Changes limited to infrastructure conversion assumptions can use
-  ``infrastructure_update_only_conversion_costs_and_efficiency``.
-* Changes limited to start-location conversion assumptions can use
-  ``start_locations_update_only_conversion_costs_and_efficiency``.
+* Changes to raw infrastructure, technology inputs or processing settings are
+  detected at algorithm startup. Steps 1 and/or 2 run automatically for affected
+  data; verified checkpoints are reused.
 * Changes only to routing settings normally require step 3, but existing
   per-location result files are treated as completed work. Use a new scenario
   configuration or deliberately move old results if every location must run

@@ -8,6 +8,7 @@ import pandas as pd
 from shapely.geometry import MultiPolygon, box
 
 import zipfile
+import tempfile
 import fiona
 from pathlib import Path
 
@@ -22,7 +23,6 @@ def create_water_availability_polygon(BASE_DIR, use_minimal_example=False):
     BASE_DIR = Path(BASE_DIR)
 
     aqueduct_zip = BASE_DIR / "water.zip"
-    aqueduct_extract_dir = BASE_DIR / "aqueduct_data"
     coastline_shp = Path(get_natural_earth_shapefile(str(BASE_DIR), '10m', 'physical', 'coastline'))
 
     risk_column = "bws_score"
@@ -38,9 +38,6 @@ def create_water_availability_polygon(BASE_DIR, use_minimal_example=False):
         if not zip_path.exists():
             raise FileNotFoundError(f"File not found:\n{zip_path}")
 
-        if extract_to.exists() and any(extract_to.iterdir()):
-            return
-
         extract_to.mkdir(parents=True, exist_ok=True)
 
         with zipfile.ZipFile(zip_path, "r") as z:
@@ -53,20 +50,12 @@ def create_water_availability_polygon(BASE_DIR, use_minimal_example=False):
         gdf = gdf[~gdf.geometry.is_empty].copy()
         return gdf
 
-    unzip_file(aqueduct_zip, aqueduct_extract_dir)
     if not coastline_shp.exists():
         raise FileNotFoundError(
             'Missing Natural Earth coastline shapefile:\n'
             + str(coastline_shp)
             + '\nRun _run_workflow.py with RUN_SETUP_PROJECT_FOLDER = True to download the versioned Zenodo dataset.'
         )
-
-    gdb_paths = list(aqueduct_extract_dir.rglob("*.gdb"))
-
-    if not gdb_paths:
-        raise FileNotFoundError("No .gdb file found.")
-
-    gdb_path = gdb_paths[0]
 
     read_options = {
         "layer": "annual",
@@ -75,7 +64,15 @@ def create_water_availability_polygon(BASE_DIR, use_minimal_example=False):
     }
     if use_minimal_example:
         read_options["bbox"] = minimal_read_bounds
-    gdf = gpd.read_file(gdb_path, **read_options)
+    # A previous extraction can be incomplete or belong to an older water.zip.
+    # Read a fresh extraction whenever the tracked geography stage is rebuilt.
+    with tempfile.TemporaryDirectory(prefix='hermes-water-') as temporary:
+        aqueduct_extract_dir = Path(temporary)
+        unzip_file(aqueduct_zip, aqueduct_extract_dir)
+        gdb_paths = list(aqueduct_extract_dir.rglob('*.gdb'))
+        if not gdb_paths:
+            raise FileNotFoundError('No .gdb file found in water.zip.')
+        gdf = gpd.read_file(gdb_paths[0], **read_options)
 
     gdf = gdf[[risk_column, "geometry"]].copy()
     gdf = gdf[gdf.geometry.notnull()].copy()

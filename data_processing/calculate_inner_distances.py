@@ -2,6 +2,7 @@ import itertools
 import math
 import os
 import json
+import csv
 
 import pandas as pd
 import searoute as sr
@@ -266,6 +267,16 @@ def get_distances_within_networks(network_graph_data, nodes, path_processed_data
 
             inputs = tqdm(nodes)
             Parallel(n_jobs=num_workers)(delayed(save_distances_per_node)(i) for i in inputs)
+
+            if create_mip_data:
+                # The MIP needs a matrix even in low-memory mode. Stream rows
+                # instead of silently omitting this output or holding N² values.
+                with open(path_processed_data + '/mip_data/' + g + '.csv', 'w', newline='') as file:
+                    writer = csv.writer(file)
+                    writer.writerow([''] + nodes)
+                    for node in nodes:
+                        distances = nx.single_source_dijkstra_path_length(graph, node)
+                        writer.writerow([node] + [distances.get(other, math.inf) for other in nodes])
 
 
 def get_distances_of_closest_infrastructure(config, options, path_processed_data, number_workers):

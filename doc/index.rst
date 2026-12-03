@@ -41,6 +41,7 @@ Big thanks to:
 
    getting_started
    workflow
+   processing_tracker
    project_overview
    results
    advanced_usage
