@@ -106,11 +106,10 @@ def add_unique_points(points, new_points):
 
 
 def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_removing=False,
-               min_distance=0, extend_lines=False):
+               min_distance=0, extend_lines=False, return_connections=False):
 
     """
-    checks all combinations of lines if the distance between the two lines is less than 20,000. If so, a new line is
-    added to close the gap
+    Check line pairs within gap_distance and add lines to close their gaps.
 
     @param list line_combinations: combination of two lines / networks to compare
     @param list existing_lines: list of existing lines for comparison with newly created lines
@@ -118,21 +117,25 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
     @param bool apply_duplicate_removing: if two lines are parallel and close to each other, remove one
     @param float min_distance: only connect lines / networks where distance is higher than min distance
     @param bool extend_lines: sometimes line are not connected due to floating point errors. Increasing them slightly solves problem
+    @param bool return_connections: also return source pairs and nearest points for shared-node insertion
 
     @return: list of old lines including gap closing lines
     """
 
     new_lines = {}
     lines_to_remove = []
+    connections = []
     for lines in tqdm(line_combinations):
         l1 = lines[0]
         l2 = lines[1]
 
+        if not _bounds_could_bridge(l1.bounds, l2.bounds, gap_distance):
+            continue
         closest_points = ops.nearest_points(l1, l2)
         distance = calc_distance_single_to_single(closest_points[0].y, closest_points[0].x,
                                                   closest_points[1].y, closest_points[1].x)
         if min_distance <= distance <= gap_distance:
-            new_line_points = ops.nearest_points(l1, l2)
+            new_line_points = closest_points
             if extend_lines:
 
                 if distance < 1:
@@ -152,6 +155,7 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
 
                     # get intersection points with polygon exterior
                     points = []
+                    point_owners = {}
                     l1_intersects = False
                     l2_intersects = False
                     for e in exterior:
@@ -160,12 +164,16 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
                             if new_points:
                                 l1_intersects = True
                                 points = add_unique_points(points, new_points)
+                                for point in new_points:
+                                    point_owners[(round(point.x, 12), round(point.y, 12))] = l1
 
                         if e.intersects(l2):
                             new_points = get_points_from_intersection(e.intersection(l2))
                             if new_points:
                                 l2_intersects = True
                                 points = add_unique_points(points, new_points)
+                                for point in new_points:
+                                    point_owners.setdefault((round(point.x, 12), round(point.y, 12)), l2)
 
                     if not l1_intersects or not l2_intersects:
                         # Short routes can lie wholly inside the rectangle. Its
@@ -173,6 +181,8 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
                         direct_line = LineString(closest_points)
                         if direct_line.length and direct_line not in existing_lines:
                             new_lines[direct_line] = distance
+                            connections.append((l1, l2, closest_points[0], closest_points[1],
+                                                direct_line, distance))
                         continue
 
                     added_lines = []
@@ -182,6 +192,9 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
 
                         new_line = LineString([int_1, int_2])
                         new_lines[new_line] = 0
+                        owner_1 = point_owners[(round(int_1.x, 12), round(int_1.y, 12))]
+                        owner_2 = point_owners[(round(int_2.x, 12), round(int_2.y, 12))]
+                        connections.append((owner_1, owner_2, int_1, int_2, new_line, distance))
 
                         added_lines.append(new_line)
 
@@ -206,6 +219,7 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
 
             if l3 not in existing_lines and l3 not in new_lines:
                 new_lines[l3] = distance
+                connections.append((l1, l2, closest_points[0], closest_points[1], l3, distance))
 
                 # if return_combinations:
                 #
@@ -259,10 +273,14 @@ def close_gaps(line_combinations, existing_lines, gap_distance, apply_duplicate_
         new_lines = sorted_lines - lines_to_remove
 
         print(len(new_lines))
+        if return_connections:
+            return new_lines, lines_to_remove, connections
         return new_lines, lines_to_remove
 
     else:
         new_lines = [*new_lines.keys()]
+        if return_connections:
+            return new_lines, lines_to_remove, connections
         return new_lines, lines_to_remove
 
     # if not return_combinations:
@@ -436,7 +454,9 @@ def process_line_strings(lines_local, num_cores, gap_distance, with_adding_lines
     if with_adding_lines:
 
         combinations = list(itertools.combinations(lines_local, 2))
-        new_lines, lines_to_remove = close_gaps(combinations, lines_local, gap_distance, extend_lines=extend_lines)
+        new_lines, lines_to_remove, connections = close_gaps(
+            combinations, lines_local, gap_distance, extend_lines=extend_lines,
+            return_connections=True)
 
         # remove lines to remove
         considered_lines = []
@@ -445,6 +465,12 @@ def process_line_strings(lines_local, num_cores, gap_distance, with_adding_lines
                 considered_lines.append(line)
             else:
                 print('line was removed')
+
+        if connections:
+            considered_lines, shared_bridges = _insert_shared_connection_nodes(considered_lines, connections)
+            replaced_bridges = {id(connection[4]) for connection in connections}
+            new_lines = [line for line in new_lines if id(line) not in replaced_bridges]
+            new_lines.extend(shared_bridges)
 
         lines_local = considered_lines + new_lines
 
@@ -545,53 +571,101 @@ def _split_line_at_point(line, point):
     return [line], coords[-1]
 
 
-def _old_connections_preserved(components, new_node_to_component):
-    """Ensure a new bridge did not detach any endpoints already connected."""
-    for component in components:
-        new_groups = set()
-        for line in component:
-            for coord in (line.coords[0], line.coords[-1]):
-                node = (round(coord[0], 10), round(coord[1], 10))
-                new_groups.add(new_node_to_component.get(node))
-        if None in new_groups or len(new_groups) != 1:
-            return False
-    return True
+def _insert_shared_connection_nodes(lines, connections):
+    """Split source geometries at bridge endpoints and reuse those exact coordinates."""
+    sources = {}
+    bridges = set()
 
+    def anchor_on_source(source, point):
+        source_id = id(source)
+        if source_id not in sources:
+            original_parts = list(source.geoms) if isinstance(source, MultiLineString) else [source]
+            sources[source_id] = (shapely.STRtree(original_parts),
+                                  [[part] for part in original_parts])
+        tree, split_parts = sources[source_id]
+        original_index = int(tree.nearest(point))
+        parts = split_parts[original_index]
+        closest_index = min(range(len(parts)), key=lambda index: parts[index].distance(point))
+        pieces, anchor = _split_line_at_point(parts[closest_index], point)
+        parts[closest_index:closest_index + 1] = pieces
+        return anchor
 
-def _connect_network_parts(lines, gap_distance):
-    """Join nearby disconnected components using identical endpoints on both lines."""
-    segments, components, _ = _network_components(lines)
-
-    while len(components) > 1:
-        shapes = [part[0] if len(part) == 1 else MultiLineString(part) for part in components]
-        closest = None
-        for first, second in itertools.combinations(range(len(shapes)), 2):
-            point_first, point_second = ops.nearest_points(shapes[first], shapes[second])
-            distance = calc_distance_single_to_single(point_first.y, point_first.x,
-                                                      point_second.y, point_second.x)
-            if distance <= gap_distance and (closest is None or distance < closest[0]):
-                closest = distance, first, second, point_first, point_second
-
-        if closest is None:
-            break
-
-        _, first, second, point_first, point_second = closest
-        first_line = min(components[first], key=lambda line: line.distance(point_first))
-        second_line = min(components[second], key=lambda line: line.distance(point_second))
-        first_pieces, first_anchor = _split_line_at_point(first_line, point_first)
-        second_pieces, second_anchor = _split_line_at_point(second_line, point_second)
-        proposed = [line for line in segments if line is not first_line and line is not second_line]
-        proposed.extend(first_pieces + second_pieces)
+    for first, second, first_point, second_point, _, _ in connections:
+        first_anchor = anchor_on_source(first, first_point)
+        second_anchor = anchor_on_source(second, second_point)
         if first_anchor != second_anchor:
-            proposed.append(LineString([first_anchor, second_anchor]))
+            bridges.add(LineString([first_anchor, second_anchor]))
 
-        new_segments, new_components, new_nodes = _network_components(proposed)
-        if len(new_components) >= len(components) or not _old_connections_preserved(components, new_nodes):
-            logging.warning('Rejected pipeline gap connection because it did not preserve network topology')
+    prepared = []
+    for line in lines:
+        if id(line) in sources:
+            parts = [part for group in sources[id(line)][1] for part in group]
+            prepared.append(parts[0] if len(parts) == 1 else MultiLineString(parts))
+        else:
+            prepared.append(line)
+    return prepared, list(bridges)
+
+
+def _bounds_could_bridge(first, second, gap_distance):
+    """Skip component pairs whose geographic boxes exceed the gap limit."""
+    first_min_x, first_min_y, first_max_x, first_max_y = first
+    second_min_x, second_min_y, second_max_x, second_max_y = second
+    latitude_limit = gap_distance / 100000
+    if max(0, first_min_y - second_max_y, second_min_y - first_max_y) > latitude_limit:
+        return False
+    greatest_latitude = min(90, max(abs(first_min_y), abs(first_max_y),
+                                    abs(second_min_y), abs(second_max_y)) + latitude_limit)
+    longitude_limit = (360 if greatest_latitude == 90 else
+                       min(360, gap_distance / (100000 * math.cos(math.radians(greatest_latitude)))))
+    longitude_gap = min(
+        max(0, first_min_x - (second_max_x + shift), second_min_x + shift - first_max_x)
+        for shift in (-360, 0, 360))
+    return longitude_gap <= longitude_limit
+
+
+def _repair_components_with_close_gaps(lines, gap_distance):
+    """Use the existing gap finder on disconnected components, then check again."""
+    _, component_lines, _ = _network_components(lines)
+    while len(component_lines) > 1:
+        parts = [group[0] if len(group) == 1 else MultiLineString(group)
+                 for group in component_lines]
+        logging.info('Checking gaps between %d pipeline components', len(parts))
+        _, _, connections = close_gaps(
+            list(itertools.combinations(parts, 2)), parts, gap_distance,
+            extend_lines=True, return_connections=True)
+        if not connections:
             break
-        segments, components = new_segments, new_components
 
-    return [part[0] if len(part) == 1 else MultiLineString(part) for part in components]
+        # The gap finder supplies all nearby pairs at once. Keep only the
+        # shortest links needed to join their components.
+        parent = {id(part): id(part) for part in parts}
+
+        def find(source_id):
+            while parent[source_id] != source_id:
+                parent[source_id] = parent[parent[source_id]]
+                source_id = parent[source_id]
+            return source_id
+
+        selected = []
+        for connection in sorted(connections, key=lambda item: item[5]):
+            first_id = find(id(connection[0]))
+            second_id = find(id(connection[1]))
+            if first_id != second_id:
+                parent[second_id] = first_id
+                selected.append(connection)
+
+        if not selected:
+            break
+        logging.info('Adding %d shared-node links between pipeline components', len(selected))
+        prepared, bridges = _insert_shared_connection_nodes(parts, selected)
+        _, repaired_components, _ = _network_components(prepared + bridges)
+        if len(repaired_components) >= len(component_lines):
+            logging.warning('Pipeline gap connectors did not reduce the component count')
+            break
+        component_lines = repaired_components
+
+    return [group[0] if len(group) == 1 else MultiLineString(group)
+            for group in component_lines]
 
 
 def _linear_parts(geom):
@@ -718,17 +792,19 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
             logging.info('Checking %s pipeline network %d/%d (%d line parts)',
                          name, network_index, len(single_lines), len(network.geoms))
             check_started = time.monotonic()
-            connected_parts = _connect_network_parts(list(network.geoms), gap_distance)
+            connected_parts = _repair_components_with_close_gaps(list(network.geoms), gap_distance)
             logging.info('Checked %s pipeline network %d/%d in %.1f s: %d components',
                          name, network_index, len(single_lines), time.monotonic() - check_started,
                          len(connected_parts))
             if len(connected_parts) > 1:
                 remaining_gaps = []
                 for first, second in itertools.combinations(connected_parts, 2):
+                    if not _bounds_could_bridge(first.bounds, second.bounds, gap_distance):
+                        continue
                     point_first, point_second = ops.nearest_points(first, second)
                     remaining_gaps.append(calc_distance_single_to_single(
                         point_first.y, point_first.x, point_second.y, point_second.x))
-                nearest_gap = min(remaining_gaps)
+                nearest_gap = min(remaining_gaps, default=math.inf)
                 if nearest_gap <= gap_distance:
                     logging.warning(
                         '%s pipeline network still disconnected: %d separate components; '
