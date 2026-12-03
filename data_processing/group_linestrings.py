@@ -2,6 +2,7 @@ import itertools
 import os
 import math
 import logging
+import time
 
 import networkx as nx
 import pandas as pd
@@ -12,7 +13,6 @@ import geopandas as gpd
 from pyproj import CRS, Transformer
 from shapely import geometry, ops
 from shapely.geometry import Point, Polygon, MultiLineString, LineString
-import matplotlib.pyplot as plt
 
 from joblib import Parallel, delayed
 from tqdm import tqdm
@@ -713,54 +713,42 @@ def group_LineStrings(name, num_cores, path_to_file, path_processed_data, gap_di
 
     logging.info('Check created networks')
     checked_single_lines = set()
-    for network in single_lines:
+    for network_index, network in enumerate(single_lines, start=1):
         if isinstance(network, MultiLineString):
+            logging.info('Checking %s pipeline network %d/%d (%d line parts)',
+                         name, network_index, len(single_lines), len(network.geoms))
+            check_started = time.monotonic()
             connected_parts = _connect_network_parts(list(network.geoms), gap_distance)
+            logging.info('Checked %s pipeline network %d/%d in %.1f s: %d components',
+                         name, network_index, len(single_lines), time.monotonic() - check_started,
+                         len(connected_parts))
             if len(connected_parts) > 1:
-                logging.warning('%s pipeline network still disconnected: %d components saved separately',
-                                name, len(connected_parts))
+                remaining_gaps = []
+                for first, second in itertools.combinations(connected_parts, 2):
+                    point_first, point_second = ops.nearest_points(first, second)
+                    remaining_gaps.append(calc_distance_single_to_single(
+                        point_first.y, point_first.x, point_second.y, point_second.x))
+                nearest_gap = min(remaining_gaps)
+                if nearest_gap <= gap_distance:
+                    logging.warning(
+                        '%s pipeline network still disconnected: %d separate components; '
+                        'nearest gap %.1f km (limit %.1f km), bounds %s',
+                        name, len(connected_parts), nearest_gap / 1000, gap_distance / 1000,
+                        tuple(round(value, 4) for value in network.bounds))
             checked_single_lines.update(connected_parts)
         else:
             checked_single_lines.add(network)
 
-    fig, ax = plt.subplots()
-
-    data_new = gpd.GeoDataFrame(checked_single_lines, columns=['geometry'])
-    data_new.set_geometry('geometry')
-
-    data_new.plot(ax=ax, color='red')
-    # data_old.plot(ax=ax)
-
-    # plt.show()
-
-    fig, ax = plt.subplots()
-    number_of_colors = len(data_new.index)
-    color = ["#" + ''.join([random.choice('0123456789ABCDEF') for j in range(6)]) for i in range(number_of_colors)]
-    data_new.plot(ax=ax, color=color)
-    # plt.show()
-
-    # save processed data in folder (each network own folder)
-    networks = []
-    network_number = 0
-    for line_1 in checked_single_lines:
-
-        if not line_1:
-            continue
-
-        new_gpd = gpd.GeoDataFrame()
-
-        if isinstance(line_1, MultiLineString):
-            i = 0
-            for line_2 in line_1.geoms:
-                new_gpd.loc[i, 'geometry'] = line_2
-                i += 1
-        else:
-            new_gpd.loc[0, 'geometry'] = line_1
-
-        # add geometries to geopandas dataframe and save them
-        new_gpd.set_geometry('geometry')
-        networks.append(new_gpd)
-
-        new_gpd.to_csv(name_folder + 'sorted_' + name + '_networks_' + str(network_number) + '.csv', sep=';')
-        network_number += 1
+    networks_to_save = [network for network in checked_single_lines if not network.is_empty]
+    logging.info('Saving %d %s pipeline networks', len(networks_to_save), name)
+    save_started = time.monotonic()
+    for network_number, network in enumerate(networks_to_save):
+        parts = list(network.geoms) if isinstance(network, MultiLineString) else [network]
+        if len(parts) >= 1000 or network_number % max(1, len(networks_to_save) // 10) == 0:
+            logging.info('Writing %s pipeline network %d/%d (%d line parts)',
+                         name, network_number + 1, len(networks_to_save), len(parts))
+        pd.DataFrame({'geometry': [part.wkt for part in parts]}).to_csv(
+            name_folder + 'sorted_' + name + '_networks_' + str(network_number) + '.csv', sep=';')
+    logging.info('Saved %d %s pipeline networks in %.1f s',
+                 len(networks_to_save), name, time.monotonic() - save_started)
 
